@@ -1216,6 +1216,16 @@
         }
       }
     },
+    "/api/session/queue/reorder": {
+      "post": {
+        "summary": "Reorder upcoming radio tracks",
+        "responses": {
+          "200": {
+            "description": "Updated radio queue"
+          }
+        }
+      }
+    },
     "/api/session/back": {
       "post": {
         "summary": "Return to the previous track",

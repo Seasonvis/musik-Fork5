@@ -173,6 +173,27 @@ func (e *Engine) Jump(sess *Session, index *int, trackID int64) error {
 	return nil
 }
 
+// ReorderQueue changes the upcoming radio order without changing the current track.
+// The caller holds the session lock; trackID guards against a stale client queue.
+func (e *Engine) ReorderQueue(sess *Session, from, to int, trackID int64) error {
+	if IsFixedMode(sess.Mode) || from < 0 || to < 0 || from >= len(sess.Queue) || to >= len(sess.Queue) || trackID <= 0 || sess.Queue[from].TrackID != trackID {
+		return ErrTrackNotInQueue
+	}
+	if from == to {
+		return nil
+	}
+	item := sess.Queue[from]
+	if from < to {
+		copy(sess.Queue[from:to], sess.Queue[from+1:to+1])
+	} else {
+		copy(sess.Queue[to+1:from+1], sess.Queue[to:from])
+	}
+	sess.Queue[to] = item
+	sess.UpdatedAt = time.Now()
+	e.persistLocked(sess)
+	return nil
+}
+
 func (e *Engine) rememberBack(sess *Session) {
 	if sess.Current == 0 {
 		return

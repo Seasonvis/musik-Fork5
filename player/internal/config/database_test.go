@@ -41,7 +41,7 @@ func TestLoadDefaultWebEdition(t *testing.T) {
 		t.Fatalf("UI=%q", got)
 	}
 	t.Setenv("MUSIK_UI", "")
-	if got := Load().UI; got != "original" {
+	if got := Load().UI; got != "aurora" {
 		t.Fatalf("default UI=%q", got)
 	}
 }

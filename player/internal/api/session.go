@@ -86,6 +86,30 @@ func (s *Server) handleSessionJump(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
+func (s *Server) handleSessionQueueReorder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		SessionID string `json:"session_id"`
+		From      int    `json:"from"`
+		To        int    `json:"to"`
+		TrackID   int64  `json:"track_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, 400, "bad_json", "bad json")
+		return
+	}
+	sess := s.requireSession(w, r, req.SessionID)
+	if sess == nil {
+		return
+	}
+	sess.Lock()
+	defer sess.Unlock()
+	if err := s.Play.ReorderQueue(sess, req.From, req.To, req.TrackID); err != nil {
+		writeErr(w, playHTTPStatus(err), "queue", err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "queue": sess.Queue})
+}
+
 func (s *Server) handleSessionBack(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		SessionID string `json:"session_id"`

@@ -95,6 +95,7 @@ function albumKey(artist, album) {
 
 let authEnabled = false;
 let authReady = false;
+let appEnterTimer = null;
 let multiUser = false;
 let account = null;
 
@@ -309,6 +310,8 @@ function showLogin(message) {
   if (!gate) return;
   gate.hidden = false;
   document.body.classList.add("locked");
+  window.clearTimeout(appEnterTimer);
+  document.body.classList.remove("app-entering");
   const err = $("login-error");
   if (message) {
     err.hidden = false;
@@ -322,7 +325,11 @@ function showLogin(message) {
 function hideLogin() {
   const gate = $("login-gate");
   if (gate) gate.hidden = true;
+  document.body.classList.add("app-entering");
+  document.body.classList.remove("app-pending");
   document.body.classList.remove("locked");
+  window.clearTimeout(appEnterTimer);
+  appEnterTimer = window.setTimeout(() => document.body.classList.remove("app-entering"), 800);
   $("btn-logout").hidden = !authEnabled;
   $("btn-logout-profile").hidden = !authEnabled;
 }
@@ -435,7 +442,12 @@ function setSeekPct(pct) {
   $("seek").style.setProperty("--seek-pct", `${Math.max(0, Math.min(100, pct))}%`);
 }
 
-const NAV_OF_VIEW = { home: "listen", library: "collection", collections: "collection", profile: "me", upload: "me", player: "now" };
+const NAV_OF_VIEW = { home: "listen", equalizer: "equalizer", library: "collection", collections: "collection", profile: "me", upload: "me", player: "now" };
+
+function hasAuroraLayout() {
+  const edition = document.documentElement.dataset.edition;
+  return edition === "aurora" || edition === "blakaut";
+}
 
 function setView(name, nav = NAV_OF_VIEW[name]) {
   document.body.dataset.nav = nav || "";
@@ -452,7 +464,12 @@ function setView(name, nav = NAV_OF_VIEW[name]) {
     else b.removeAttribute("aria-current");
   });
   const el = document.getElementById("view-" + name);
-  if (el) el.classList.add("active");
+  if (el) {
+    // CSS owns the motion; this extra class lets a newly opened screen enter
+    // smoothly without keeping an inactive view in the accessibility tree.
+    el.classList.add("active", "view-enter");
+    requestAnimationFrame(() => el.classList.remove("view-enter"));
+  }
   if (name === "home" && !homeHydrated) {
     loadMixes().catch(console.error);
     loadHomeCatalog().catch(console.error);
@@ -502,9 +519,11 @@ function animateShelfTo(el, target) {
       updateShelfNav(el);
       return;
     }
-    // smooth ease — faster on long jumps, gentle near end
+    // Aurora deliberately glides more slowly; the other editions keep their
+    // established shelf response.
     const t = Math.min(1, Math.abs(diff) / 280);
-    const ease = 0.14 + t * 0.18;
+    const aurora = hasAuroraLayout();
+    const ease = aurora ? 0.065 + t * 0.09 : 0.14 + t * 0.18;
     el.scrollLeft = cur + diff * ease;
     updateShelfNav(el);
     state.raf = requestAnimationFrame(tick);
@@ -531,28 +550,6 @@ function wireShelfScroll(el) {
   if (!el || wiredShelves.has(el)) return;
   wiredShelves.add(el);
   shelfAnim.set(el, { target: el.scrollLeft, raf: 0 });
-
-  el.addEventListener(
-    "wheel",
-    (e) => {
-      const max = shelfMax(el);
-      if (max < 8) return;
-      const dy = e.deltaY;
-      const dx = e.deltaX;
-      // prefer vertical wheel → horizontal shelf
-      const dominant = Math.abs(dy) >= Math.abs(dx) ? dy : dx;
-      if (Math.abs(dominant) < 0.2) return;
-      e.preventDefault();
-      e.stopPropagation();
-      // line/page modes → pixel-ish
-      let delta = dominant;
-      if (e.deltaMode === 1) delta *= 16;
-      if (e.deltaMode === 2) delta *= el.clientWidth;
-      animateShelfTo(el, shelfPos(el) + delta * 1.35);
-    },
-    { passive: false }
-  );
-
   el.addEventListener(
     "scroll",
     () => {
@@ -595,6 +592,37 @@ function wireAllShelves() {
       nudgeShelf(el, dir * step);
     });
   });
+  if (!window.auroraShelfWheelWired) {
+    window.auroraShelfWheelWired = true;
+    document.addEventListener("wheel", (event) => {
+      if (!hasAuroraLayout()) return;
+      const surface = event.target instanceof Element ? event.target.closest(".shelf-rail") : null;
+      const row = surface?.querySelector(".shelf-row");
+      if (!row || shelfMax(row) < 8) return;
+      const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+      if (!delta) return;
+      const max = shelfMax(row);
+      const current = shelfPos(row);
+      const direction = Math.sign(delta);
+      const cards = [...row.children].filter((card) => card.getBoundingClientRect().width > 0);
+      if (!cards.length) return;
+      const leftEdge = row.getBoundingClientRect().left + parseFloat(getComputedStyle(row).paddingLeft || "0");
+      const rightEdge = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight || "0");
+      let destination;
+      if (direction > 0) {
+        const next = cards.find((card) => card.getBoundingClientRect().left > leftEdge + 2);
+        destination = next ? current + next.getBoundingClientRect().left - leftEdge : max;
+      } else {
+        const previous = [...cards].reverse().find((card) => card.getBoundingClientRect().right < rightEdge - 2);
+        destination = previous ? current - (rightEdge - previous.getBoundingClientRect().right) : 0;
+      }
+      destination = Math.max(0, Math.min(max, destination));
+      if (Math.abs(destination - current) < 1) return;
+      event.preventDefault();
+      event.stopPropagation();
+      animateShelfTo(row, destination);
+    }, { capture: true, passive: false });
+  }
 }
 
 // Collaborator segments are parsed once at scan time and delivered by the API
@@ -1131,9 +1159,13 @@ function applyPlayPayload(data, { autoplay = true } = {}) {
 function renderNow(track, { autoplay = true, startAt = 0, listened = 0, announce = true } = {}) {
   current = track;
   const art = $("art");
+  const title = $("title");
+  const artist = $("artist");
   if (!track) {
-    $("title").textContent = "Выбери микс";
-    $("artist").textContent = "или трек в библиотеке";
+    title.textContent = "Выбери микс";
+    artist.textContent = "или трек в библиотеке";
+    title.classList.remove("track-copy-enter");
+    artist.classList.remove("track-copy-enter");
     art.classList.remove("has-art");
     setCoverImg($("art-img"), "", art);
     setNowSource("");
@@ -1143,8 +1175,13 @@ function renderNow(track, { autoplay = true, startAt = 0, listened = 0, announce
     clearCoverTint();
     return;
   }
-  $("title").textContent = track.title || "#" + track.id;
-  $("artist").textContent = [track.artist, track.album].filter(Boolean).join(" · ");
+  title.classList.remove("track-copy-enter");
+  artist.classList.remove("track-copy-enter");
+  void title.offsetWidth;
+  title.textContent = track.title || "#" + track.id;
+  artist.textContent = [track.artist, track.album].filter(Boolean).join(" · ");
+  title.classList.add("track-copy-enter");
+  artist.classList.add("track-copy-enter");
   setNowSource(track.source);
   $("art-fallback").textContent = (track.title || "").slice(0, 1).toUpperCase();
   if (track.artwork) {
@@ -1222,10 +1259,48 @@ async function loadPassport(trackId) {
   const box = $("now-passport");
   if (!box) return;
   box.innerHTML = "";
+  const aurora = hasAuroraLayout();
+  if (aurora) {
+    $("view-player")?.classList.remove("passport-open");
+    $("art")?.setAttribute("aria-expanded", "false");
+  }
   try {
     const t = await api(`/api/tracks/${trackId}`);
     if (current?.id !== trackId || !t?.passport) return;
     const p = t.passport;
+    if (aurora) {
+      const quality = [];
+      if (p.format) quality.push(p.bitrate ? `${p.format} · ${Math.round(p.bitrate / 1000)} кбит/с` : p.format);
+      if (p.sample_rate) quality.push(`${(p.sample_rate / 1000).toFixed(p.sample_rate % 1000 ? 1 : 0)} кГц`);
+      const analysis = [];
+      if (p.bpm) analysis.push(`${Math.round(p.bpm)} BPM`);
+      if (p.key) analysis.push(keyLabel(p.key, p.mode));
+      if (p.lufs != null) analysis.push(`${p.lufs.toFixed(0).replace("-", "−")} LUFS`);
+      const release = [];
+      if (p.year) release.push(String(p.year));
+      if (p.duration) release.push(fmtTime(p.duration));
+      const history = [];
+      history.push(!p.plays ? "ни разу" : `${p.plays} ${ruPlural(p.plays, "раз", "раза", "раз")}`);
+      if (p.finishes) history.push(`${p.finishes} дослушано`);
+      if (p.early_skips) history.push(`${p.early_skips} ${ruPlural(p.early_skips, "ранний скип", "ранних скипа", "ранних скипов")}`);
+      if (p.rating === "like") history.push("лайк");
+      if (p.rating === "dislike") history.push("дизлайк");
+      const last = playedOn(p.last_played_at);
+      if (last) history.push(`последний раз ${last}`);
+      const groups = [
+        ["Качество", quality],
+        ["Анализ", analysis],
+        ["Релиз", release],
+        ["Жанр", p.genres || []],
+        ["История", history],
+      ].filter(([, values]) => values.length);
+      box.innerHTML = groups.map(([label, values]) => `
+        <span class="passport-item">
+          <small>${escapeHtml(label)}</small>
+          <strong>${escapeHtml(values.join(" · "))}</strong>
+        </span>`).join("");
+      return;
+    }
     const chips = [];
     if (p.format) chips.push(p.bitrate ? `${p.format} · ${Math.round(p.bitrate / 1000)} кбит/с` : p.format);
     if (p.sample_rate) chips.push(`${(p.sample_rate / 1000).toFixed(p.sample_rate % 1000 ? 1 : 0)} кГц`);
@@ -1331,6 +1406,17 @@ function setNowTab(tab) {
     b.setAttribute("aria-selected", String(on));
   });
   document.querySelectorAll("[data-np-pane]").forEach((p) => (p.hidden = p.dataset.npPane !== tab));
+  requestAnimationFrame(updateNowTabIndicator);
+}
+
+function updateNowTabIndicator() {
+  if (!hasAuroraLayout()) return;
+  const tabs = document.querySelector(".np-tabs");
+  const active = tabs?.querySelector(".np-tab.active");
+  if (!tabs || !active) return;
+  tabs.style.setProperty("--np-tab-x", `${active.offsetLeft}px`);
+  tabs.style.setProperty("--np-tab-w", `${active.offsetWidth}px`);
+  tabs.classList.add("indicator-ready");
 }
 
 async function loadLyrics(trackId) {
@@ -1425,6 +1511,94 @@ function refreshRatedRows(trackId) {
   });
 }
 
+let radioQueueReordering = false;
+
+async function reorderRadioQueue(from, to, trackId, focusList = null) {
+  if (!sessionId || radioQueueReordering || from === to) return;
+  radioQueueReordering = true;
+  try {
+    const data = await api("/api/session/queue/reorder", {
+      method: "POST",
+      body: JSON.stringify({ session_id: sessionId, from, to, track_id: trackId }),
+    });
+    renderQueue(data.queue);
+    if (!$('queue-modal').hidden) openQueueModal();
+    if (focusList) {
+      const list = $(focusList);
+      list?.querySelectorAll('.queue-sort-handle')[to]?.focus();
+    }
+  } catch (error) {
+    try {
+      const data = await api(`/api/now?session_id=${encodeURIComponent(sessionId)}`);
+      renderQueue(data.queue);
+      if (!$('queue-modal').hidden) openQueueModal();
+    } catch (_) {
+      renderQueue(currentQueue);
+      if (!$('queue-modal').hidden) openQueueModal();
+    }
+    toast(error.message || 'Не удалось изменить порядок радио');
+  } finally {
+    radioQueueReordering = false;
+  }
+}
+
+function attachRadioQueueHandle(li, list, index, trackId) {
+  if (!trackId) return;
+  li.classList.add('queue-sort-item');
+  const handle = document.createElement('button');
+  handle.type = 'button';
+  handle.className = 'queue-sort-handle';
+  handle.setAttribute('aria-label', `Переместить трек ${index + 1} в очереди радио`);
+  handle.title = 'Перетащить трек';
+  handle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="6" r="1"/><circle cx="16" cy="6" r="1"/><circle cx="8" cy="12" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="8" cy="18" r="1"/><circle cx="16" cy="18" r="1"/></svg>';
+  let dragging = false;
+  let pointerId = null;
+  const stop = () => {
+    dragging = false;
+    pointerId = null;
+    li.classList.remove('queue-sort-dragging');
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', finish);
+    window.removeEventListener('pointercancel', cancel);
+  };
+  const move = (event) => {
+    if (!dragging || event.pointerId !== pointerId) return;
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.queue-sort-item');
+    if (!target || target === li || target.parentElement !== list) return;
+    const before = event.clientY < target.getBoundingClientRect().top + target.getBoundingClientRect().height / 2;
+    list.insertBefore(li, before ? target : target.nextSibling);
+  };
+  const finish = (event) => {
+    if (!dragging || event.pointerId !== pointerId) return;
+    stop();
+    const to = [...list.children].indexOf(li);
+    if (to !== index) reorderRadioQueue(index, to, trackId, list.id);
+  };
+  const cancel = (event) => {
+    if (!dragging || event.pointerId !== pointerId) return;
+    stop();
+    renderQueue(currentQueue);
+    if (!$('queue-modal').hidden) openQueueModal();
+  };
+  handle.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || radioQueueReordering) return;
+    event.preventDefault();
+    dragging = true;
+    pointerId = event.pointerId;
+    li.classList.add('queue-sort-dragging');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', cancel);
+  });
+  handle.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const to = index + (event.key === 'ArrowUp' ? -1 : 1);
+    if (to >= 0 && to < currentQueue.length) reorderRadioQueue(index, to, trackId, list.id);
+  });
+  li.appendChild(handle);
+}
+
 function renderQueue(queue) {
   const ol = $("queue");
   ol.innerHTML = "";
@@ -1452,6 +1626,7 @@ function renderQueue(queue) {
     btn.innerHTML = queueRowHTML(q, i, { why: true });
     bindTrackButton(btn, () => jumpTo(id, i).catch((e) => toast(e.message || String(e))));
     li.appendChild(btn);
+    attachRadioQueueHandle(li, ol, i, id);
     ol.appendChild(li);
   });
 }
@@ -1512,6 +1687,7 @@ function openQueueModal() {
       jumpTo(id, t.position ?? i).catch((e) => toast(e.message || String(e)));
     });
     li.appendChild(btn);
+    if (queueKind === "queue") attachRadioQueueHandle(li, list, i, id);
     list.appendChild(li);
   });
   modal.hidden = false;
@@ -2118,6 +2294,8 @@ function setLibTab(tab) {
     b.classList.toggle("active", active);
     b.setAttribute("aria-selected", String(active));
   });
+  requestAnimationFrame(updateAuroraSegIndicator);
+  requestAnimationFrame(updateNowTabIndicator);
   const ph = $("lib-filter");
   if (ph) {
     ph.placeholder =
@@ -2135,6 +2313,16 @@ function setLibTab(tab) {
   }
   libSort = fillSortSelect($("lib-sort"), tab === "games" ? "albums" : tab === "artists" && libArtist ? "artist-page" : tab, libSort);
   renderLib(ph?.value || "");
+}
+
+function updateAuroraSegIndicator() {
+  if (!hasAuroraLayout()) return;
+  const seg = document.querySelector("#view-library .seg");
+  const active = seg?.querySelector(".seg-btn.active:not([hidden])");
+  if (!seg || !active) return;
+  seg.style.setProperty("--seg-x", `${active.offsetLeft}px`);
+  seg.style.setProperty("--seg-w", `${active.offsetWidth}px`);
+  seg.classList.add("indicator-ready");
 }
 
 async function loadLibrary() {
@@ -2203,9 +2391,11 @@ function renderLib(q) {
           <strong>${escapeHtml(a.artist)}</strong>
           <span>${a.tracks} треков</span>
           <div class="mix-meta">
-            открыть
-            <span class="tiny tile-pl" data-act="radio">радио</span>
-            <span class="tiny tile-pl" data-act="playlist">в плейлист</span>
+            <span class="tile-count">открыть</span>
+            <span class="tile-actions">
+              <span class="tiny tile-pl" data-act="radio">радио</span>
+              <span class="tiny tile-pl" data-act="playlist">в плейлист</span>
+            </span>
           </div>`;
         btn.onclick = (e) => {
           if (e.target.closest("[data-act=radio]")) {
@@ -2247,9 +2437,11 @@ function renderLib(q) {
         <strong>${escapeHtml(al.album)}</strong>
         <span>${escapeHtml(al.artistLabel || al.artist)}</span>
         <div class="mix-meta">
-          ${al.tracks} треков
-          <span class="tiny tile-pl" data-act="radio">радио</span>
-          <span class="tiny tile-pl" data-act="playlist">в плейлист</span>
+          <span class="tile-count">${al.tracks} треков</span>
+          <span class="tile-actions">
+            <span class="tiny tile-pl" data-act="radio">радио</span>
+            <span class="tiny tile-pl" data-act="playlist">в плейлист</span>
+          </span>
         </div>`;
       btn.onclick = (e) => {
         if (e.target.closest("[data-act=radio]")) {
@@ -2328,10 +2520,22 @@ function renderTrackRows(ul, tracks, { listName = "" } = {}) {
       : playFixed({ track_id: t.id, name: t.title });
   tracks.forEach((t) => {
     const li = document.createElement("li");
-    li.className = "track-row";
+    const aurora = hasAuroraLayout();
+    li.className = `track-row${aurora ? " aurora-track-row" : ""}`;
     const isFav = favoriteIds.has(t.id);
+    const art = trackArtURL(t);
+    const letter = escapeHtml((t.title || t.artist || "?").slice(0, 1).toUpperCase());
+    const trackLabel = aurora
+      ? `<span class="track-cover" data-letter="${letter}">${
+          art ? `<img src="${escapeHtml(art)}" alt="" width="96" height="96" loading="lazy" decoding="async" onerror="this.remove()">` : ""
+        }</span>
+        <button type="button" class="linkish track-main">
+          <strong>${t.ready === false ? "… " : ""}${escapeHtml(t.title || `#${t.id}`)}</strong>
+          <small>${escapeHtml(t.artist || "Неизвестный исполнитель")}</small>
+        </button>`
+      : `<button type="button" class="linkish">${t.ready === false ? "… " : ""}${escapeHtml(t.artist)} — ${escapeHtml(t.title)}</button>`;
     li.innerHTML = `
-      <button type="button" class="linkish">${t.ready === false ? "… " : ""}${escapeHtml(t.artist)} — ${escapeHtml(t.title)}</button>
+      ${trackLabel}
       <span class="listen-mark">${escapeHtml(listenMark(t))}</span>
       <span class="dur">${fmtTime(t.duration || 0)}</span>
       <span class="row-actions">
@@ -4978,7 +5182,7 @@ function tokensFromForm() {
 
 function ensureThemeStylesheet(id) {
   if (!THEME_ID_RE.test(id) || id === "ember") return;
-  const href = `/themes/${id}.css?v=retro5`;
+  const href = `/themes/${id}.css?v=retro6`;
   if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((link) => link.getAttribute("href") === href)) return;
   const link = document.createElement("link");
   link.rel = "stylesheet";
@@ -5220,8 +5424,14 @@ function saveCustomTheme(event) {
 function wireUiChoice() {
   const select = $("ui-choice");
   if (!select) return;
-  select.value = document.documentElement.dataset.ui === "rainedev" ? "rainedev"
+  select.value = document.documentElement.dataset.ui === "blakaut" ? "blakaut"
+    : document.documentElement.dataset.ui === "rainedev" ? "rainedev"
+    : hasAuroraLayout() || document.querySelector('link[href^="/aurora.css"]') ? "aurora"
     : document.querySelector('link[href^="/redesign.css"]') ? "mozgolika" : "original";
+  if (hasAuroraLayout()) {
+    const profileLabel = document.querySelector('.tab[data-nav="me"][data-view="profile"] span');
+    if (profileLabel) profileLabel.textContent = "Профиль";
+  }
   if (document.documentElement.dataset.ui === "rainedev") {
     document.addEventListener("keydown", (event) => {
       if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey
@@ -5235,8 +5445,91 @@ function wireUiChoice() {
   }
   select.onchange = () => {
     document.cookie = `musik_ui=${select.value}; path=/; max-age=31536000; SameSite=Lax`;
-    location.reload();
+    location.assign("/");
   };
+}
+
+function wireAuroraEnhancements() {
+  if (!hasAuroraLayout()) return;
+
+  const iconPaths = {
+    home: '<path d="M4 13.5V10l8-6 8 6v10h-5v-6H9v6H4Z"/>',
+    equalizer: '<path d="M5 4v6m0 4v6M12 4v2m0 4v10M19 4v9m0 4v3"/><path d="M3 10h4m3-4h4m3 7h4"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+    collection: '<path d="M4 5h4v14H4zM10 5h4v14h-4zM16 5l4-1 2 14-4 1z"/>',
+    profile: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>',
+    player: '<path d="M9 18V5l11-2v13M9 8l11-2"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    playlists: '<path d="M4 6h11M4 11h11M4 16h7M18 13v8m-4-4h8"/>',
+    upload: '<path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/>',
+  };
+  document.querySelectorAll(".tabs .tab[data-view]").forEach((tab) => {
+    if (tab.querySelector(".aurora-nav-ico")) return;
+    let key = tab.dataset.view;
+    if (key === "library") key = tab.dataset.nav === "search" ? "search" : "collection";
+    if (key === "collections") key = "playlists";
+    if (key === "profile") key = "profile";
+    if (key === "player") key = "player";
+    const path = iconPaths[key];
+    if (!path) return;
+    tab.insertAdjacentHTML("afterbegin", `<svg class="nav-ico aurora-nav-ico" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`);
+    tab.classList.add("has-aurora-icon");
+  });
+
+  const art = $("art");
+  const player = $("view-player");
+  if (art && player) {
+    art.setAttribute("role", "button");
+    art.setAttribute("tabindex", "0");
+    art.setAttribute("aria-controls", "now-passport");
+    art.setAttribute("aria-expanded", "false");
+    art.setAttribute("title", "Показать информацию о треке");
+    const togglePassport = () => {
+      if (!$("now-passport")?.childElementCount) return;
+      const open = !player.classList.contains("passport-open");
+      player.classList.toggle("passport-open", open);
+      art.setAttribute("aria-expanded", String(open));
+      art.setAttribute("title", open ? "Скрыть информацию о треке" : "Показать информацию о треке");
+    };
+    art.addEventListener("click", togglePassport);
+    art.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      togglePassport();
+    });
+  }
+
+  const seg = document.querySelector("#view-library .seg");
+  if (seg && typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(updateAuroraSegIndicator).observe(seg);
+  }
+  requestAnimationFrame(updateAuroraSegIndicator);
+
+  // Every catalog repaint gets a short, capped stagger. The cap keeps large
+  // libraries from taking seconds to finish appearing.
+  const catalogTargets = [$("lib-list"), $("lib-grid")].filter(Boolean);
+  let catalogFrame = 0;
+  const animateCatalog = () => {
+    catalogFrame = 0;
+    catalogTargets.forEach((container) => {
+      if (container.hidden || !container.childElementCount) return;
+      container.classList.remove("aurora-catalog-enter");
+      Array.from(container.children).forEach((item, index) => {
+        item.style.setProperty("--catalog-delay", `${Math.min(index, 12) * 30}ms`);
+      });
+      // Force the old animation state to be discarded before replaying it.
+      void container.offsetWidth;
+      container.classList.add("aurora-catalog-enter");
+    });
+  };
+  const scheduleCatalogMotion = () => {
+    if (catalogFrame) cancelAnimationFrame(catalogFrame);
+    catalogFrame = requestAnimationFrame(animateCatalog);
+  };
+  if (typeof MutationObserver !== "undefined") {
+    const catalogObserver = new MutationObserver(scheduleCatalogMotion);
+    catalogTargets.forEach((container) => catalogObserver.observe(container, { childList: true }));
+  }
+  scheduleCatalogMotion();
 }
 
 function wireTheme() {
@@ -5255,9 +5548,674 @@ function wireTheme() {
   syncRetroField();
 }
 
+const BLAKAUT_EQ_STORAGE = "musik_equalizer_v2";
+const BLAKAUT_EQ_LEGACY_STORAGE = "musik_blakaut_equalizer_v1";
+const BLAKAUT_EQ_BANDS = [
+  { hz: 31, label: "31" }, { hz: 62, label: "62" }, { hz: 125, label: "125" },
+  { hz: 250, label: "250" }, { hz: 500, label: "500" }, { hz: 1000, label: "1k" },
+  { hz: 2000, label: "2k" }, { hz: 4000, label: "4k" }, { hz: 8000, label: "8k" },
+  { hz: 16000, label: "16k" },
+];
+const BLAKAUT_EQ_TONE = [
+  { id: "bass", label: "Бас", type: "lowshelf", hz: 110, hint: "Низкие" },
+  { id: "mid", label: "Середина", type: "peaking", hz: 1000, q: .72, hint: "Средние" },
+  { id: "treble", label: "Высокие", type: "highshelf", hz: 8500, hint: "Верхние" },
+];
+const BLAKAUT_EQ_PRESETS = [
+  { id: "flat", name: "Ровный", bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0 },
+  { id: "bass", name: "Больше баса", bands: [4, 5, 4, 2, 0, 0, 0, 1, 2, 2], preamp: -2 },
+  { id: "bass-light", name: "Меньше баса", bands: [-4, -4, -2, 0, 1, 1, 0, 0, 0, 0], preamp: 0 },
+  { id: "vocal", name: "Вокал", bands: [-3, -2, 0, 2, 4, 4, 3, 1, -1, -2], preamp: -1 },
+  { id: "rock", name: "Рок", bands: [4, 3, 1, -2, -1, 2, 4, 5, 3, 3], preamp: -2 },
+  { id: "electronic", name: "Электроника", bands: [3, 4, 2, 0, -2, 1, 0, 2, 3, 4], preamp: -2 },
+  { id: "jazz", name: "Джаз", bands: [3, 2, 0, 2, -2, -2, 0, 1, 3, 4], preamp: -1 },
+  { id: "classical", name: "Классика", bands: [4, 3, 2, 1, -1, -1, 0, 2, 3, 4], preamp: -2 },
+  { id: "speech", name: "Речь", bands: [-5, -3, -1, 2, 4, 5, 4, 2, 0, -2], preamp: -1 },
+];
+let blakautEqContext = null;
+let blakautEqSource = null;
+let blakautEqPreamp = null;
+let blakautEqToneFilters = [];
+let blakautEqFilters = [];
+let blakautEqState = { enabled: false, bands: Array(10).fill(0), tone: { bass: 0, mid: 0, treble: 0 }, preamp: 0, preset: "preset:flat" };
+
+function readBlakautEqState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BLAKAUT_EQ_STORAGE) || localStorage.getItem(BLAKAUT_EQ_LEGACY_STORAGE) || "null");
+    if (!saved || typeof saved !== "object") return;
+    blakautEqState = {
+      enabled: saved.enabled === true,
+      bands: BLAKAUT_EQ_BANDS.map((_, i) => Math.max(-12, Math.min(12, Number(saved.bands?.[i]) || 0))),
+      tone: Object.fromEntries(BLAKAUT_EQ_TONE.map((control) => [control.id, Math.max(-12, Math.min(12, Number(saved.tone?.[control.id]) || 0))])),
+      preamp: Math.max(-12, Math.min(12, Number(saved.preamp) || 0)),
+      preset: typeof saved.preset === "string" ? saved.preset : "manual",
+    };
+  } catch (_) {}
+}
+
+function readBlakautEqCustomPresets() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(`${BLAKAUT_EQ_STORAGE}_presets`) || localStorage.getItem(`${BLAKAUT_EQ_LEGACY_STORAGE}_presets`) || "[]");
+  return Array.isArray(parsed) ? parsed.filter((preset) => preset && typeof preset.id === "string" && typeof preset.name === "string" && Array.isArray(preset.bands) && preset.bands.length === BLAKAUT_EQ_BANDS.length) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveBlakautEqState() {
+  try { localStorage.setItem(BLAKAUT_EQ_STORAGE, JSON.stringify(blakautEqState)); } catch (_) {}
+}
+
+function setBlakautEqStatus(message) {
+  const status = $("eq-status");
+  if (status) status.textContent = message;
+}
+
+function renderBlakautEqPresets() {
+  const select = $("eq-preset");
+  if (!select) return;
+  const custom = readBlakautEqCustomPresets();
+  select.replaceChildren();
+  const manual = document.createElement("option");
+  manual.value = "manual";
+  manual.textContent = "Своя настройка";
+  select.appendChild(manual);
+  const builtins = document.createElement("optgroup");
+  builtins.label = "Готовые пресеты";
+  BLAKAUT_EQ_PRESETS.forEach((preset) => {
+    const option = document.createElement("option");
+    option.value = `preset:${preset.id}`;
+    option.textContent = preset.name;
+    builtins.appendChild(option);
+  });
+  select.appendChild(builtins);
+  if (custom.length) {
+    const mine = document.createElement("optgroup");
+    mine.label = "Мои пресеты";
+    custom.forEach((preset) => {
+      const option = document.createElement("option");
+      option.value = `custom:${preset.id}`;
+      option.textContent = preset.name;
+      mine.appendChild(option);
+    });
+    select.appendChild(mine);
+  }
+  select.value = [...select.options].some((option) => option.value === blakautEqState.preset) ? blakautEqState.preset : "manual";
+  const remove = $("eq-delete");
+  if (remove) remove.disabled = !select.value.startsWith("custom:");
+}
+
+function updateBlakautEqGraph() {
+  if (!blakautEqContext) return;
+  const now = blakautEqContext.currentTime;
+  const preamp = blakautEqState.enabled ? 10 ** (blakautEqState.preamp / 20) : 1;
+  blakautEqPreamp.gain.setTargetAtTime(preamp, now, .035);
+  blakautEqToneFilters.forEach((filter, index) => {
+    filter.gain.setTargetAtTime(blakautEqState.enabled ? blakautEqState.tone[BLAKAUT_EQ_TONE[index].id] : 0, now, .035);
+  });
+  blakautEqFilters.forEach((filter, index) => {
+    filter.gain.setTargetAtTime(blakautEqState.enabled ? blakautEqState.bands[index] : 0, now, .035);
+  });
+}
+
+function ensureBlakautEqGraph() {
+  if (blakautEqContext) return true;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  const audio = $("audio");
+  if (!AudioContextClass || !audio) return false;
+  blakautEqContext = new AudioContextClass();
+  blakautEqSource = blakautEqContext.createMediaElementSource(audio);
+  blakautEqPreamp = blakautEqContext.createGain();
+  blakautEqToneFilters = BLAKAUT_EQ_TONE.map((control) => {
+    const filter = blakautEqContext.createBiquadFilter();
+    filter.type = control.type;
+    filter.frequency.value = control.hz;
+    if (control.q) filter.Q.value = control.q;
+    return filter;
+  });
+  blakautEqFilters = BLAKAUT_EQ_BANDS.map((band) => {
+    const filter = blakautEqContext.createBiquadFilter();
+    filter.type = "peaking";
+    filter.frequency.value = band.hz;
+    filter.Q.value = 1.15;
+    return filter;
+  });
+  blakautEqSource.connect(blakautEqPreamp);
+  let previous = blakautEqPreamp;
+  blakautEqToneFilters.forEach((filter) => {
+    previous.connect(filter);
+    previous = filter;
+  });
+  blakautEqFilters.forEach((filter) => {
+    previous.connect(filter);
+    previous = filter;
+  });
+  previous.connect(blakautEqContext.destination);
+  updateBlakautEqGraph();
+  return true;
+}
+
+function updateBlakautEqToneKnob(id, value) {
+  const numeric = Math.max(-12, Math.min(12, Math.round(Number(value) * 2) / 2));
+  blakautEqState.tone[id] = numeric;
+  const knob = $(`eq-tone-${id}`);
+  const output = $(`eq-tone-value-${id}`);
+  if (knob) {
+    knob.style.setProperty("--knob-angle", `${(numeric / 12) * 135}deg`);
+    knob.setAttribute("aria-valuenow", String(numeric));
+    knob.setAttribute("aria-valuetext", `${numeric > 0 ? "+" : ""}${numeric} dB`);
+  }
+  if (output) output.textContent = `${numeric > 0 ? "+" : ""}${numeric} dB`;
+  blakautEqState.preset = "manual";
+  renderBlakautEqPresets();
+  saveBlakautEqState();
+  updateBlakautEqGraph();
+  renderBlakautEqCurve();
+}
+
+function renderBlakautEqCurve() {
+  if (document.documentElement.dataset.edition === "aurora") {
+    document.querySelectorAll("#view-equalizer .eq-fader").forEach((fader) => {
+      const slider = fader.querySelector(".eq-band-slider");
+      if (!slider) return;
+      const min = Number(slider.min);
+      const max = Number(slider.max);
+      fader.style.setProperty("--aurora-fill", `${((Number(slider.value) - min) / (max - min)) * 100}%`);
+    });
+    const preamp = $("eq-preamp");
+    if (preamp) preamp.style.setProperty("--aurora-fill", `${((Number(preamp.value) - Number(preamp.min)) / (Number(preamp.max) - Number(preamp.min))) * 100}%`);
+  }
+  const line = $("eq-curve-line");
+  const area = $("eq-curve-area");
+  const markers = $("eq-curve-points");
+  if (!line || !area || !markers) return;
+  const x0 = 48, x1 = 790, y0 = 100, yScale = 78, bottom = 178;
+  const responseAt = (frequency) => {
+    let db = blakautEqState.preamp;
+    const bass = blakautEqState.tone.bass;
+    const mid = blakautEqState.tone.mid;
+    const treble = blakautEqState.tone.treble;
+    db += bass / (1 + (frequency / 110) ** 4);
+    db += mid * Math.exp(-.5 * (Math.log(frequency / 1000) / .48) ** 2);
+    db += treble / (1 + (8500 / frequency) ** 4);
+    BLAKAUT_EQ_BANDS.forEach((band, index) => {
+      const width = .30;
+      db += blakautEqState.bands[index] * Math.exp(-.5 * (Math.log(frequency / band.hz) / width) ** 2);
+    });
+    return Math.max(-24, Math.min(24, db));
+  };
+  const xyAt = (frequency) => {
+    const x = x0 + (Math.log10(frequency / 20) / 3) * (x1 - x0);
+    const y = y0 - (responseAt(frequency) / 24) * yScale;
+    return [x, y];
+  };
+  const points = Array.from({ length: 151 }, (_, index) => xyAt(20 * 1000 ** (index / 150)));
+  const path = points.map(([x, y], index) => `${index ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  line.setAttribute("d", path);
+  area.setAttribute("d", `${path} L${x1},${bottom} L${x0},${bottom} Z`);
+  markers.replaceChildren();
+  const namespace = "http://www.w3.org/2000/svg";
+  BLAKAUT_EQ_BANDS.forEach((band) => {
+    const [cx, cy] = xyAt(band.hz);
+    const marker = document.createElementNS(namespace, "circle");
+    marker.setAttribute("cx", cx.toFixed(1));
+    marker.setAttribute("cy", cy.toFixed(1));
+    marker.setAttribute("r", "2.7");
+    markers.appendChild(marker);
+  });
+}
+
+function applyBlakautEqPreset(id) {
+  let preset = null;
+  if (id.startsWith("preset:")) preset = BLAKAUT_EQ_PRESETS.find((item) => `preset:${item.id}` === id);
+  if (id.startsWith("custom:")) preset = readBlakautEqCustomPresets().find((item) => `custom:${item.id}` === id);
+  if (!preset) {
+    blakautEqState.preset = "manual";
+    renderBlakautEqPresets();
+    return;
+  }
+  blakautEqState.bands = BLAKAUT_EQ_BANDS.map((_, i) => Math.max(-12, Math.min(12, Number(preset.bands[i]) || 0)));
+  blakautEqState.tone = Object.fromEntries(BLAKAUT_EQ_TONE.map((control) => [control.id, Math.max(-12, Math.min(12, Number(preset.tone?.[control.id]) || 0))]));
+  blakautEqState.preamp = Math.max(-12, Math.min(12, Number(preset.preamp) || 0));
+  blakautEqState.preset = id;
+  BLAKAUT_EQ_BANDS.forEach((_, i) => {
+    const slider = $(`eq-band-${i}`);
+    const output = $(`eq-band-value-${i}`);
+    if (slider) slider.value = String(blakautEqState.bands[i]);
+    if (output) output.textContent = `${blakautEqState.bands[i] > 0 ? "+" : ""}${blakautEqState.bands[i]} dB`;
+  });
+  $("eq-preamp").value = String(blakautEqState.preamp);
+  $("eq-preamp-value").textContent = `${blakautEqState.preamp > 0 ? "+" : ""}${blakautEqState.preamp} dB`;
+  BLAKAUT_EQ_TONE.forEach((control) => updateBlakautEqToneKnob(control.id, blakautEqState.tone[control.id]));
+  blakautEqState.preset = id;
+  renderBlakautEqPresets();
+  saveBlakautEqState();
+  updateBlakautEqGraph();
+  renderBlakautEqCurve();
+  setBlakautEqStatus(`Пресет «${preset.name}» применён.`);
+}
+
+function wireBlakautEqualizer() {
+  readBlakautEqState();
+  const bands = $("eq-bands");
+  if (!bands) return;
+  bands.replaceChildren();
+  BLAKAUT_EQ_BANDS.forEach((band, index) => {
+    const fader = document.createElement("label");
+    fader.className = "eq-fader";
+    fader.setAttribute("for", `eq-band-${index}`);
+    const value = document.createElement("output");
+    value.id = `eq-band-value-${index}`;
+    value.textContent = `${blakautEqState.bands[index] > 0 ? "+" : ""}${blakautEqState.bands[index]} dB`;
+    const slider = document.createElement("input");
+    slider.id = `eq-band-${index}`;
+    slider.className = "eq-band-slider";
+    slider.type = "range";
+    slider.min = "-12";
+    slider.max = "12";
+    slider.step = "0.5";
+    slider.value = String(blakautEqState.bands[index]);
+    slider.setAttribute("aria-label", `${band.label} герц`);
+    slider.addEventListener("input", () => {
+      blakautEqState.bands[index] = Number(slider.value);
+      value.textContent = `${blakautEqState.bands[index] > 0 ? "+" : ""}${blakautEqState.bands[index]} dB`;
+      blakautEqState.preset = "manual";
+      renderBlakautEqPresets();
+      saveBlakautEqState();
+      updateBlakautEqGraph();
+      renderBlakautEqCurve();
+      setBlakautEqStatus("Своя настройка обновлена.");
+    });
+    const zero = document.createElement("span");
+    zero.className = "eq-zero-mark";
+    const frequency = document.createElement("span");
+    frequency.className = "eq-frequency";
+    frequency.textContent = band.label;
+    fader.append(value, slider, zero, frequency);
+    bands.appendChild(fader);
+  });
+
+  const curveWrap = document.querySelector("#view-equalizer .eq-curve-wrap");
+  const curveSvg = $("eq-curve");
+  if (curveWrap && curveSvg) {
+    let curveDragging = false;
+    const editCurveAt = (event) => {
+      const point = curveSvg.createSVGPoint();
+      point.x = event.clientX;
+      point.y = event.clientY;
+      const local = point.matrixTransform(curveSvg.getScreenCTM().inverse());
+      const x = Math.max(48, Math.min(790, local.x));
+      const hz = 20 * 1000 ** ((x - 48) / (790 - 48));
+      let nearest = 0;
+      BLAKAUT_EQ_BANDS.forEach((band, index) => {
+        if (Math.abs(Math.log(hz / band.hz)) < Math.abs(Math.log(hz / BLAKAUT_EQ_BANDS[nearest].hz))) nearest = index;
+      });
+      const db = Math.max(-12, Math.min(12, ((100 - local.y) / 78) * 24));
+      const slider = $(`eq-band-${nearest}`);
+      slider.value = String(Math.round(db * 2) / 2);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    curveWrap.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      curveDragging = true;
+      curveWrap.setPointerCapture(event.pointerId);
+      editCurveAt(event);
+    });
+    curveWrap.addEventListener("pointermove", (event) => { if (curveDragging) editCurveAt(event); });
+    curveWrap.addEventListener("pointerup", () => { curveDragging = false; });
+    curveWrap.addEventListener("pointercancel", () => { curveDragging = false; });
+  }
+
+  const toneControls = $("eq-tone-controls");
+  toneControls.replaceChildren();
+  BLAKAUT_EQ_TONE.forEach((control) => {
+    const wrap = document.createElement("div");
+    wrap.className = "eq-tone-control";
+    const name = document.createElement("span");
+    name.className = "eq-tone-name";
+    name.textContent = control.label;
+    const knob = document.createElement("button");
+    knob.type = "button";
+    knob.className = "eq-tone-knob";
+    knob.id = `eq-tone-${control.id}`;
+    knob.setAttribute("role", "slider");
+    knob.setAttribute("aria-label", `${control.label}, настройка тона`);
+    knob.setAttribute("aria-valuemin", "-12");
+    knob.setAttribute("aria-valuemax", "12");
+    knob.setAttribute("aria-valuenow", String(blakautEqState.tone[control.id]));
+    knob.setAttribute("aria-valuetext", `${blakautEqState.tone[control.id]} dB`);
+    const value = document.createElement("output");
+    value.id = `eq-tone-value-${control.id}`;
+    const range = document.createElement("span");
+    range.className = "eq-tone-range";
+    range.innerHTML = "−12 <i></i> +12";
+    updateBlakautEqToneKnob(control.id, blakautEqState.tone[control.id]);
+    let dragging = false;
+    const setFromPointer = (event) => {
+      const rect = knob.getBoundingClientRect();
+      const angle = Math.atan2(event.clientX - (rect.left + rect.width / 2), -(event.clientY - (rect.top + rect.height / 2))) * 180 / Math.PI;
+      updateBlakautEqToneKnob(control.id, Math.max(-12, Math.min(12, ((Math.max(-135, Math.min(135, angle)) + 135) / 270) * 24 - 12)));
+    };
+    knob.addEventListener("pointerdown", (event) => { dragging = true; knob.setPointerCapture(event.pointerId); setFromPointer(event); });
+    knob.addEventListener("pointermove", (event) => { if (dragging) setFromPointer(event); });
+    knob.addEventListener("pointerup", () => { dragging = false; });
+    knob.addEventListener("pointercancel", () => { dragging = false; });
+    knob.addEventListener("keydown", (event) => {
+      let next = blakautEqState.tone[control.id];
+      if (event.key === "ArrowUp" || event.key === "ArrowRight") next += .5;
+      else if (event.key === "ArrowDown" || event.key === "ArrowLeft") next -= .5;
+      else if (event.key === "Home") next = -12;
+      else if (event.key === "End") next = 12;
+      else return;
+      event.preventDefault();
+      updateBlakautEqToneKnob(control.id, next);
+    });
+    wrap.append(name, knob, value, range);
+    toneControls.appendChild(wrap);
+    updateBlakautEqToneKnob(control.id, blakautEqState.tone[control.id]);
+  });
+
+  const preamp = $("eq-preamp");
+  const preampValue = $("eq-preamp-value");
+  preamp.value = String(blakautEqState.preamp);
+  preampValue.textContent = `${blakautEqState.preamp > 0 ? "+" : ""}${blakautEqState.preamp} dB`;
+  preamp.addEventListener("input", () => {
+    blakautEqState.preamp = Number(preamp.value);
+    preampValue.textContent = `${blakautEqState.preamp > 0 ? "+" : ""}${blakautEqState.preamp} dB`;
+    blakautEqState.preset = "manual";
+    renderBlakautEqPresets();
+    saveBlakautEqState();
+    updateBlakautEqGraph();
+    renderBlakautEqCurve();
+  });
+
+  const enabled = $("eq-enabled");
+  const powerCaption = $("eq-power-caption");
+  enabled.checked = blakautEqState.enabled;
+  const updatePowerLabel = () => {
+    powerCaption.textContent = enabled.checked ? "Включён для текущего звука" : "Выключен";
+    $("view-equalizer").classList.toggle("eq-is-on", enabled.checked);
+    $("eq-power").classList.toggle("is-on", enabled.checked);
+  };
+  enabled.addEventListener("change", async () => {
+    blakautEqState.enabled = enabled.checked;
+    updatePowerLabel();
+    if (enabled.checked) {
+      try {
+        if (!ensureBlakautEqGraph()) throw new Error("Web Audio API недоступен в этом браузере.");
+        await blakautEqContext.resume();
+        updateBlakautEqGraph();
+        setBlakautEqStatus("Эквалайзер включён.");
+      } catch (error) {
+        enabled.checked = false;
+        blakautEqState.enabled = false;
+        updatePowerLabel();
+        setBlakautEqStatus(error.message || "Не удалось включить эквалайзер.");
+      }
+    } else {
+      updateBlakautEqGraph();
+      setBlakautEqStatus("Эквалайзер выключен; звук идёт без обработки.");
+    }
+    saveBlakautEqState();
+  });
+  const audio = $("audio");
+  audio?.addEventListener("play", () => {
+    if (blakautEqState.enabled && blakautEqContext?.state === "suspended") blakautEqContext.resume().catch(() => {});
+  });
+
+  const select = $("eq-preset");
+  renderBlakautEqPresets();
+  select.addEventListener("change", () => {
+    if (select.value === "manual") return;
+    applyBlakautEqPreset(select.value);
+  });
+  $("eq-reset").addEventListener("click", () => applyBlakautEqPreset("preset:flat"));
+  $("eq-save-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = $("eq-preset-name").value.trim().slice(0, 32);
+    if (!name) {
+      $("eq-preset-name").focus();
+      return;
+    }
+    const custom = readBlakautEqCustomPresets();
+    const id = Date.now().toString(36);
+    custom.push({ id, name, bands: [...blakautEqState.bands], tone: { ...blakautEqState.tone }, preamp: blakautEqState.preamp });
+    try { localStorage.setItem(`${BLAKAUT_EQ_STORAGE}_presets`, JSON.stringify(custom.slice(-24))); } catch (_) {}
+    blakautEqState.preset = `custom:${id}`;
+    saveBlakautEqState();
+    renderBlakautEqPresets();
+    $("eq-preset-name").value = "";
+    setBlakautEqStatus(`Пресет «${name}» сохранён в этом браузере.`);
+  });
+  $("eq-delete").addEventListener("click", () => {
+    if (!select.value.startsWith("custom:")) return;
+    const selected = select.value.slice("custom:".length);
+    const custom = readBlakautEqCustomPresets().filter((preset) => preset.id !== selected);
+    try { localStorage.setItem(`${BLAKAUT_EQ_STORAGE}_presets`, JSON.stringify(custom)); } catch (_) {}
+    applyBlakautEqPreset("preset:flat");
+    setBlakautEqStatus("Пользовательский пресет удалён.");
+  });
+  $("eq-export").addEventListener("click", () => {
+    const presets = readBlakautEqCustomPresets();
+    const blob = new Blob([JSON.stringify({ format: "musik-equalizer-presets", version: 1, presets }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "musik-equalizer-presets.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setBlakautEqStatus(`Экспортировано пресетов: ${presets.length}.`);
+  });
+  $("eq-import-file").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const source = Array.isArray(data) ? data : data?.presets;
+      if (!Array.isArray(source)) throw new Error("В файле не найден список пресетов.");
+      const imported = source.slice(0, 24).map((preset) => {
+        if (!preset || typeof preset.name !== "string" || !Array.isArray(preset.bands) || preset.bands.length !== BLAKAUT_EQ_BANDS.length) throw new Error("Файл содержит пресет неверного формата.");
+        return {
+          id: `import-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+          name: preset.name.trim().slice(0, 32) || "Импортированный пресет",
+          bands: BLAKAUT_EQ_BANDS.map((_, i) => Math.max(-12, Math.min(12, Number(preset.bands[i]) || 0))),
+          tone: Object.fromEntries(BLAKAUT_EQ_TONE.map((control) => [control.id, Math.max(-12, Math.min(12, Number(preset.tone?.[control.id]) || 0))])),
+          preamp: Math.max(-12, Math.min(12, Number(preset.preamp) || 0)),
+        };
+      });
+      const merged = [...readBlakautEqCustomPresets(), ...imported].slice(-24);
+      localStorage.setItem(`${BLAKAUT_EQ_STORAGE}_presets`, JSON.stringify(merged));
+      renderBlakautEqPresets();
+      setBlakautEqStatus(`Импортировано пресетов: ${imported.length}.`);
+    } catch (error) {
+      setBlakautEqStatus(error.message || "Не удалось прочитать файл пресетов.");
+    } finally {
+      event.target.value = "";
+    }
+  });
+  updatePowerLabel();
+  if (blakautEqState.enabled) {
+    try { ensureBlakautEqGraph(); } catch (_) {
+      blakautEqState.enabled = false;
+      enabled.checked = false;
+      updatePowerLabel();
+      setBlakautEqStatus("В этом браузере не удалось запустить обработку звука.");
+    }
+  }
+  updateBlakautEqGraph();
+  renderBlakautEqCurve();
+}
+
+function wireBlakautHomeShelves() {
+  if (document.documentElement.dataset.ui !== "blakaut") return;
+  const tabs = [...document.querySelectorAll("[data-home-shelf]")];
+  const panels = [...document.querySelectorAll("#view-home [data-home-panel]")];
+  if (!tabs.length || !panels.length) return;
+  const switcher = document.querySelector(".blakaut-home-switches");
+  const panelFor = (key) => panels.find((panel) => panel.dataset.homePanel === key);
+
+  const updateIndicator = () => {
+    const active = tabs.find((tab) => tab.classList.contains("active") && !tab.hidden);
+    if (!switcher || !active) return;
+    switcher.style.setProperty("--seg-x", `${active.offsetLeft}px`);
+    switcher.style.setProperty("--seg-w", `${active.offsetWidth}px`);
+    switcher.classList.add("indicator-ready");
+  };
+
+  const activate = (key, persist = true) => {
+    let panel = panelFor(key);
+    if (!panel || panel.hidden) {
+      panel = panels.find((candidate) => !candidate.hidden);
+      key = panel?.dataset.homePanel || "mixes";
+    }
+    panels.forEach((candidate) => {
+      candidate.classList.toggle("blakaut-home-inactive", candidate !== panel);
+    });
+    tabs.forEach((tab) => {
+      const active = tab.dataset.homeShelf === key;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", String(active));
+      tab.hidden = !panelFor(tab.dataset.homeShelf) || panelFor(tab.dataset.homeShelf).hidden;
+    });
+    requestAnimationFrame(updateIndicator);
+    if (persist) localStorage.setItem("musik_blakaut_home_shelf", key);
+    if (panel) {
+      requestAnimationFrame(() => {
+        panel.querySelectorAll(".shelf-row").forEach((row) => {
+          wireShelfScroll(row);
+          updateShelfNav(row);
+        });
+      });
+    }
+  };
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => activate(tab.dataset.homeShelf));
+  });
+  switcher?.addEventListener("scroll", () => requestAnimationFrame(updateIndicator), { passive: true });
+  if (switcher && typeof ResizeObserver !== "undefined") new ResizeObserver(updateIndicator).observe(switcher);
+  window.addEventListener("resize", updateIndicator, { passive: true });
+  const saved = localStorage.getItem("musik_blakaut_home_shelf") || "mixes";
+  activate(saved, false);
+  if (typeof MutationObserver !== "undefined") {
+    const observer = new MutationObserver(() => {
+      const current = tabs.find((tab) => tab.classList.contains("active"))?.dataset.homeShelf || "mixes";
+      activate(current, false);
+    });
+    panels.forEach((panel) => observer.observe(panel, { attributes: true, attributeFilter: ["hidden"] }));
+  }
+}
+
+function wireSharedEqualizerNavigation() {
+  if (!$('view-equalizer')) return;
+  document.querySelectorAll('.tabs, .mobile-nav').forEach((nav) => {
+    if (nav.querySelector('[data-view="equalizer"]')) return;
+    const home = nav.querySelector('[data-view="home"]');
+    if (!home) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tab';
+    button.dataset.view = 'equalizer';
+    button.dataset.nav = 'equalizer';
+    button.setAttribute('aria-label', 'Эквалайзер');
+    const rainedev = document.documentElement.dataset.ui === 'rainedev';
+    button.innerHTML = rainedev
+      ? '<svg class="rd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v6m0 4v6M12 4v2m0 4v10M19 4v9m0 4v3"/><path d="M3 10h4m3-4h4m3 7h4"/></svg><span>Эквалайзер</span>'
+      : '<span>Эквалайзер</span>';
+    home.after(button);
+  });
+}
+
+function wireSidebarCollapse() {
+  if (!document.documentElement.dataset.ui && !document.documentElement.dataset.edition &&
+      !document.querySelector('link[href*="/redesign.css"]')) return;
+  const top = document.querySelector('.top');
+  const brandBlock = top?.querySelector('.brand-block');
+  if (!top || !brandBlock) return;
+  const storageKey = 'musik_sidebar_collapsed';
+  document.documentElement.classList.add('sidebar-collapse-ready');
+  const syncExpandedWidth = () => {
+    if (!document.body.classList.contains('sidebar-collapsed')) {
+      top.style.setProperty('--sidebar-open-width', `${top.getBoundingClientRect().width}px`);
+    }
+  };
+  syncExpandedWidth();
+  window.addEventListener('resize', syncExpandedWidth, { passive: true });
+  const apply = (collapsed) => {
+    document.body.classList.toggle('sidebar-collapsed', collapsed);
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.setAttribute('aria-label', collapsed ? 'Развернуть панель' : 'Свернуть панель');
+    toggle.title = collapsed ? 'Развернуть панель' : 'Свернуть панель';
+  };
+  let toggle = top.querySelector('.sidebar-toggle');
+  if (!toggle) {
+    toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'sidebar-toggle';
+    toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg>';
+    brandBlock.appendChild(toggle);
+  }
+  const brand = brandBlock.querySelector('.brand');
+  if (brand) {
+    const wrapWords = (parent) => [...parent.childNodes].forEach((node) => {
+      if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) {
+        const wordmark = document.createElement('span');
+        wordmark.className = 'sidebar-brand-wordmark';
+        wordmark.textContent = node.textContent.trim();
+        parent.replaceChild(wordmark, node);
+      } else if (node.nodeType === Node.ELEMENT_NODE && !node.matches('img, .brand-dot, small, .sidebar-brand-mark')) {
+        wrapWords(node);
+      }
+    });
+    wrapWords(brand);
+    brand.querySelectorAll('.sidebar-brand-wordmark').forEach((wordmark) => wordmark.setAttribute('aria-hidden', 'true'));
+    const visibleLogo = [...brand.querySelectorAll('img')].some((img) => getComputedStyle(img).display !== 'none');
+    if (!visibleLogo && !brand.querySelector('.sidebar-brand-mark')) {
+      brand.insertAdjacentHTML('afterbegin', '<svg class="sidebar-brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 23V9m7 18V5m7 20V11m7 14V7"/><path d="M3 22h4m3-9h4m3 5h4m3-8h4"/></svg>');
+    }
+  }
+  const iconPaths = {
+    home: '<path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
+    equalizer: '<path d="M5 4v6m0 4v6M12 4v2m0 4v10M19 4v9m0 4v3"/><path d="M3 10h4m3-4h4m3 7h4"/>',
+    player: '<path d="M9 18V5l11-2v13M9 8l11-2"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    library: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+    collections: '<path d="M4 6h12M4 11h12M4 16h7M18 13v8m-4-4h8"/>',
+    profile: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>',
+    upload: '<path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/>',
+  };
+  top.querySelectorAll('.tabs .tab[data-view]').forEach((tab) => {
+    if (!tab.querySelector('svg')) {
+      let key = tab.dataset.view;
+      if (key === 'library') key = tab.dataset.nav === 'collection' ? 'collections' : 'library';
+      const path = iconPaths[key];
+      if (path) tab.insertAdjacentHTML('afterbegin', `<svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`);
+    }
+    [...tab.childNodes].forEach((node) => {
+      if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) {
+        const label = document.createElement('span');
+        label.className = 'sidebar-nav-label';
+        label.textContent = node.textContent.trim();
+        tab.replaceChild(label, node);
+      }
+    });
+    tab.querySelectorAll(':scope > span:not(.equalizer-nav-icon)').forEach((label) => label.classList.add('sidebar-nav-label'));
+  });
+  apply(localStorage.getItem(storageKey) === '1');
+  toggle.addEventListener('click', () => {
+    const collapsed = !document.body.classList.contains('sidebar-collapsed');
+    apply(collapsed);
+    localStorage.setItem(storageKey, collapsed ? '1' : '0');
+  });
+}
+
 function wire() {
   wireTheme();
   wireUiChoice();
+  wireSharedEqualizerNavigation();
+  wireAuroraEnhancements();
+  wireSidebarCollapse();
+  wireBlakautHomeShelves();
+  wireBlakautEqualizer();
   wireCoverTint();
   wireMediaSession();
   document.querySelectorAll(".tab[data-view]").forEach((b) => {
@@ -5278,6 +6236,25 @@ function wire() {
     b.onclick = () => {
       libArtist = null;
       setLibTab(b.dataset.lib);
+    };
+  });
+  document.querySelectorAll("[data-collection-shortcut]").forEach((button) => {
+    button.onclick = () => {
+      const target = button.dataset.collectionShortcut;
+      if (target === "playlists") {
+        document.querySelectorAll("[data-collection-shortcut]").forEach((item) => {
+          const active = item === button;
+          item.classList.toggle("active", active);
+          item.setAttribute("aria-selected", String(active));
+        });
+        setView("collections", "collection");
+        return;
+      }
+      libArtist = null;
+      const filter = $("lib-filter");
+      if (filter) filter.value = "";
+      setLibTab(target);
+      setView("library", "collection");
     };
   });
   if ($("seg-playlists")) $("seg-playlists").onclick = () => setView("collections", "collection");
@@ -5454,6 +6431,7 @@ function wire() {
     }
   };
   document.querySelectorAll(".np-tab").forEach((b) => (b.onclick = () => setNowTab(b.dataset.npTab)));
+  window.addEventListener("resize", updateNowTabIndicator, { passive: true });
   if ($("btn-np-share")) $("btn-np-share").onclick = () => createShareLink().catch((e) => toast(e.message || String(e)));
   if ($("btn-np-more")) $("btn-np-more").onclick = () => {
     const extra = document.querySelector("#view-player .fav-extra");

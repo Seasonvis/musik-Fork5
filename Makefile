@@ -3,7 +3,7 @@
 
 COMPOSE ?= docker compose
 DEV_COMPOSE ?= $(COMPOSE) -f docker-compose.yml -f docker-compose.dev.yml
-BASE ?= http://127.0.0.1:8787
+BASE ?= http://127.0.0.1:8797
 
 # Load .env if present (for TOKEN/PASSWORD in make targets)
 ifneq (,$(wildcard .env))

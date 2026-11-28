@@ -104,6 +104,7 @@ var apiRoutes = []routeDescriptor{
 	{"POST", "/api/reload", scopeAdmin, (*Server).handleReload},
 	{"POST", "/api/session/start", scopeProfile, (*Server).handleSessionStart},
 	{"POST", "/api/session/jump", scopeProfile, (*Server).handleSessionJump},
+	{"POST", "/api/session/queue/reorder", scopeProfile, (*Server).handleSessionQueueReorder},
 	{"POST", "/api/session/back", scopeProfile, (*Server).handleSessionBack},
 	{"POST", "/api/radio/start", scopeProfile, (*Server).handleRadioStart},
 	{"POST", "/api/share/radio", scopeProfile, (*Server).handleShareRadioCreate},

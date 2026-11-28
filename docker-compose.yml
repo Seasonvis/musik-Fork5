@@ -5,7 +5,7 @@ services:
       context: .
       dockerfile: Dockerfile.player
     ports:
-      - "8787:8787"
+      - "8797:8787"
     env_file: .env
     environment:
       MUSIK_DATABASE_URL: ${MUSIK_DATABASE_URL:-sqlite:////data/db/musik.db}
@@ -18,6 +18,7 @@ services:
       MUSIK_PLAYER_ADDR: ":8787"
     volumes:
       - musik-data:/data
+      - ./themes/blakaut:/data/themes/blakaut:ro
       - ${MUSIK_LIBRARY:-./data/music}:/music
     healthcheck:
       test: [CMD, curl, --fail, --silent, http://127.0.0.1:8787/api/health]

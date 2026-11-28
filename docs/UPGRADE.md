@@ -70,9 +70,9 @@ MUSIK_IMAGE_TAG=latest
 `MUSIK_LIBRARY` остаются как были. Можно добавить:
 
 ```dotenv
-# Веб-интерфейс по умолчанию: original, mozgolika или rainedev.
+# Веб-интерфейс по умолчанию: aurora (современный), original, mozgolika или rainedev.
 # Каждый браузер может переключить его в «Профиль → Интерфейс».
-MUSIK_UI=original
+MUSIK_UI=aurora
 ```
 
 Не задавайте `MUSIK_DB_PATH` и `MUSIK_DATABASE_URL`: Compose сам указывает на

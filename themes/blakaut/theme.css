@@ -1,0 +1,183 @@
+/* Blakaut — тёмная музыкальная сцена с мягкими световыми акцентами. */
+html[data-theme="blakaut"] {
+  color-scheme: dark;
+  --bg: #090b10;
+  --bg2: #14171c;
+  --fg: #eef2f8;
+  --fg-soft: #cbd2dc;
+  --accent: #78879a;
+  --accent2: #aab4c1;
+  --on-accent: #07111f;
+  --danger: #8592a3;
+  --surface: rgba(19, 23, 30, .84);
+  --surface-strong: rgba(26, 31, 40, .95);
+  --surface-hi: rgba(145, 154, 166, .15);
+  --muted: #9ba7b8;
+  --line: rgba(177, 194, 218, .14);
+  --line-soft: rgba(177, 194, 218, .09);
+  --glow: rgba(120, 135, 154, .2);
+  --source-transition: #aab4c1;
+  --source-wildcard: #7689a2;
+  --source-resurface: #78879a;
+  --source-new: #bec6d0;
+  --radius: 20px;
+  --radius-sm: 13px;
+  --radius-pill: 999px;
+  --font: "Manrope", system-ui, sans-serif;
+  --display: "Syne", "Manrope", sans-serif;
+  --brand-font: var(--display);
+  --mono: "DM Mono", ui-monospace, monospace;
+  --theme-color: #090b10;
+  --wash-1: color-mix(in srgb, var(--accent) 30%, transparent);
+  --wash-2: color-mix(in srgb, var(--accent2) 22%, transparent);
+  --shadow: 0 24px 70px rgba(0, 0, 0, .42);
+  --shadow-pop: 0 14px 38px rgba(0, 0, 0, .34);
+}
+
+html[data-theme="blakaut"] body {
+  background-image: none;
+  isolation: isolate;
+}
+
+html[data-theme="blakaut"] body::before {
+  content: "";
+  position: fixed;
+  inset: -18%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 12% 18%, rgba(120, 135, 154, .12), transparent 38%),
+    radial-gradient(ellipse at 86% 72%, rgba(170, 180, 193, .10), transparent 36%),
+    radial-gradient(ellipse at 54% 0%, rgba(121, 132, 147, .10), transparent 42%);
+  filter: blur(18px);
+  animation: blakaut-aurora 24s ease-in-out infinite alternate;
+}
+html[data-theme="blakaut"] .shell {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-theme="blakaut"] .brand {
+  color: var(--fg);
+  letter-spacing: -.045em;
+  text-shadow: 0 0 26px rgba(120, 135, 154, .24);
+}
+html[data-theme="blakaut"] .brand-dot { color: var(--accent); }
+html[data-theme="blakaut"] .btn.primary,
+html[data-theme="blakaut"] .btn.hero-play,
+html[data-theme="blakaut"] .seg::before,
+html[data-theme="blakaut"] .np-tabs::before {
+  background-image: none !important;
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+html[data-theme="blakaut"] .panel,
+html[data-theme="blakaut"] .queue-panel,
+html[data-theme="blakaut"] .theme-card,
+html[data-theme="blakaut"] .dropzone,
+html[data-theme="blakaut"] .jobs-panel,
+html[data-theme="blakaut"] .op-bar { background-image: none; background-color: var(--surface); }
+html[data-theme="blakaut"] .page-title,
+html[data-theme="blakaut"] .home-copy h1,
+html[data-theme="blakaut"] .shelf-head h2 {
+  letter-spacing: -.04em;
+}
+
+html[data-theme="blakaut"] .panel,
+html[data-theme="blakaut"] .mix-card,
+html[data-theme="blakaut"] .lib-tile,
+html[data-theme="blakaut"] .entity-card,
+html[data-theme="blakaut"] .upload-card,
+html[data-theme="blakaut"] .dropzone,
+html[data-theme="blakaut"] .queue-panel,
+html[data-theme="blakaut"] .jobs-panel,
+html[data-theme="blakaut"] .op-bar,
+html[data-theme="blakaut"] .home-intro,
+html[data-theme="blakaut"] .theme-card,
+html[data-theme="blakaut"] .login-card,
+html[data-theme="blakaut"] .top,
+html[data-theme="blakaut"] .mini-player {
+  border-color: rgba(178, 184, 193, .12);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .18);
+  transition: border-color .35s ease, background-color .35s ease, box-shadow .35s ease, transform .35s cubic-bezier(.2,.75,.25,1);
+}
+
+html[data-theme="blakaut"] .mix-card:hover,
+html[data-theme="blakaut"] .lib-tile:hover,
+html[data-theme="blakaut"] .entity-card:hover,
+html[data-theme="blakaut"] .upload-card:hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .28), 0 0 28px rgba(120, 135, 154, .08);
+}
+
+html[data-theme="blakaut"] .btn,
+html[data-theme="blakaut"] .chip,
+html[data-theme="blakaut"] .icon-btn,
+html[data-theme="blakaut"] .tab,
+html[data-theme="blakaut"] .seg-btn,
+html[data-theme="blakaut"] .shelf-nav,
+html[data-theme="blakaut"] .theme-delete {
+  transition: color .25s ease, background-color .25s ease, border-color .25s ease, box-shadow .25s ease, transform .25s ease;
+}
+html[data-theme="blakaut"] .btn.primary,
+html[data-theme="blakaut"] .icon-btn.play-btn,
+html[data-theme="blakaut"] #mini-play {
+  box-shadow: 0 0 24px rgba(120, 135, 154, .20);
+}
+html[data-theme="blakaut"] .btn.primary:hover,
+html[data-theme="blakaut"] .icon-btn.play-btn:hover,
+html[data-theme="blakaut"] #mini-play:hover {
+  box-shadow: 0 0 34px rgba(120, 135, 154, .32);
+  transform: translateY(-1px);
+}
+html[data-theme="blakaut"] .tab.active,
+html[data-theme="blakaut"] .seg-btn.active,
+html[data-theme="blakaut"] .chip.on {
+  box-shadow: 0 0 20px rgba(120, 135, 154, .12);
+}
+
+html[data-theme="blakaut"] .progress,
+html[data-theme="blakaut"] .progress-fill,
+html[data-theme="blakaut"] .taste-bar i {
+  transition: width .45s cubic-bezier(.2,.75,.25,1), background-color .3s ease;
+}
+html[data-theme="blakaut"] .view.active {
+  animation: blakaut-enter .42s cubic-bezier(.2,.75,.25,1) both;
+}
+html[data-theme="blakaut"] .cover-blob {
+  filter: saturate(.82) brightness(.9);
+  transition: transform .7s ease, filter .5s ease;
+}
+html[data-theme="blakaut"] .mix-card:hover .cover-blob,
+html[data-theme="blakaut"] .lib-tile:hover .cover-blob {
+  transform: scale(1.06);
+  filter: saturate(1.08) brightness(1.02);
+}
+html[data-theme="blakaut"] button:focus-visible,
+html[data-theme="blakaut"] a:focus-visible,
+html[data-theme="blakaut"] input:focus-visible,
+html[data-theme="blakaut"] select:focus-visible {
+  outline: 2px solid var(--accent2);
+  outline-offset: 3px;
+}
+
+@keyframes blakaut-aurora {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); opacity: .75; }
+  to { transform: translate3d(2%, 1.5%, 0) scale(1.06); opacity: 1; }
+}
+@keyframes blakaut-enter {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="blakaut"] *,
+  html[data-theme="blakaut"] *::before,
+  html[data-theme="blakaut"] *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

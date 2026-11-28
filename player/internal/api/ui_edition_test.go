@@ -12,11 +12,15 @@ func TestStaticEditionCookieSelectsPage(t *testing.T) {
 	server := &Server{Static: http.FS(fstest.MapFS{
 		"index.html":     &fstest.MapFile{Data: []byte("original interface")},
 		"mozgolika.html": &fstest.MapFile{Data: []byte("mozgolika interface")},
+		"aurora.html":    &fstest.MapFile{Data: []byte("aurora interface")},
+		"blakaut.html":   &fstest.MapFile{Data: []byte("blakaut interface")},
 		"rainedev.html":  &fstest.MapFile{Data: []byte("rainedev interface")},
 	})}
 	for _, tc := range []struct{ cookie, want string }{
 		{"", "original interface"},
 		{"mozgolika", "mozgolika interface"},
+		{"aurora", "aurora interface"},
+		{"blakaut", "blakaut interface"},
 		{"rainedev", "rainedev interface"},
 		{"original", "original interface"},
 		{"../../etc/passwd", "original interface"},
@@ -38,6 +42,19 @@ func TestStaticEditionCookieSelectsPage(t *testing.T) {
 				t.Fatal("edition must revalidate")
 			}
 		})
+	}
+}
+
+func TestAuroraEnvironmentDefault(t *testing.T) {
+	server := &Server{Static: http.FS(fstest.MapFS{
+		"index.html":  &fstest.MapFile{Data: []byte("original")},
+		"aurora.html": &fstest.MapFile{Data: []byte("aurora")},
+	})}
+	server.Cfg.UI = "aurora"
+	response := httptest.NewRecorder()
+	server.staticHandler().ServeHTTP(response, httptest.NewRequest("GET", "/", nil))
+	if response.Code != http.StatusOK || response.Body.String() != "aurora" {
+		t.Fatalf("status=%d body=%q", response.Code, response.Body.String())
 	}
 }
 

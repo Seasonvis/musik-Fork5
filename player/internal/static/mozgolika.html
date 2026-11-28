@@ -26,21 +26,35 @@
     })();
   </script>
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" href="data:," />
+  <link rel="icon" id="site-icon" href="data:," />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="musik" />
   <title>musik</title>
   <link rel="stylesheet" href="/fonts.css?v=e54fa79d7a" />
   <link rel="stylesheet" href="/themes/base.css" />
-  <link rel="stylesheet" href="/style.css?v=listen1" />
-  <script>try { var savedTheme=JSON.parse(localStorage.getItem("musik_theme")||"null"); if(savedTheme&&savedTheme.id&&savedTheme.id!=="ember"&&/^[a-z][a-z0-9-]{0,31}$/.test(savedTheme.id)) document.write('<link rel="stylesheet" href="/themes/'+savedTheme.id+'.css?v=retro5">'); } catch(e) {};</script>
-  <link rel="stylesheet" href="/redesign.css?v=90a395b7cf" />
+  <link rel="stylesheet" href="/style.css?v=entry-upload2" />
+  <script>try { var savedTheme=JSON.parse(localStorage.getItem("musik_theme")||"null"); if(savedTheme&&savedTheme.id&&savedTheme.id!=="ember"&&/^[a-z][a-z0-9-]{0,31}$/.test(savedTheme.id)) document.write('<link rel="stylesheet" href="/themes/'+savedTheme.id+'.css?v=retro6">'); } catch(e) {};</script>
+  <link rel="stylesheet" href="/redesign.css?v=mozgolika1" />
+  <script>
+    (function () {
+      var fromQuery = new URLSearchParams(location.search).get("ui") === "aurora";
+      var fromCookie = document.cookie.split(";").some(function (part) {
+        return part.trim() === "musik_ui=aurora";
+      });
+      if (fromQuery || fromCookie) {
+        document.documentElement.dataset.edition = "aurora";
+        var siteIcon = document.getElementById("site-icon");
+        if (siteIcon) siteIcon.href = "/icons/aurora-favicon.png?v=1";
+        document.write('<link rel="stylesheet" href="/aurora.css?v=aurora20">');
+      }
+    })();
+  </script>
 </head>
-<body>
+<body class="app-pending">
   <div id="login-gate" class="login-gate" hidden>
     <form id="login-form" class="login-card" autocomplete="current-password">
-      <div class="brand">musik</div>
+      <div class="brand"><img class="brand-logo aurora-brand-logo" src="/icons/aurora-mark.png?v=1" width="40" height="40" alt="">musik</div>
       <p class="tagline" id="login-tagline">Введи пароль, чтобы открыть библиотеку</p>
       <label class="sr-only" for="login-username">Имя</label>
       <input id="login-username" type="text" name="username" placeholder="Имя" autocomplete="username" autocapitalize="none" hidden />
@@ -55,7 +69,7 @@
   <div class="shell" id="app-shell">
     <header class="top">
       <div class="brand-block">
-        <div class="brand">musik<span class="brand-dot">.</span></div>
+        <div class="brand"><img class="brand-logo aurora-brand-logo" src="/icons/aurora-mark.png?v=1" width="40" height="40" alt="">musik<span class="brand-dot">.</span></div>
         <p class="tagline" id="maturity">твой локальный микс</p>
       </div>
       <nav class="tabs" aria-label="Разделы">
@@ -259,6 +273,90 @@
         </section>
       </section>
 
+      <section id="view-equalizer" class="view">
+        <header class="eq-page-head">
+          <div>
+            <span class="eyebrow">Звук под себя</span>
+            <h1 class="page-title">Эквалайзер</h1>
+            <p class="sub">Настрой частоты, выбери пресет и сохрани собственный звук.</p>
+          </div>
+          <label class="eq-power panel" id="eq-power">
+            <input id="eq-enabled" type="checkbox" />
+            <span class="eq-power-indicator" aria-hidden="true"></span>
+            <span><strong>Эквалайзер</strong><small id="eq-power-caption">Выключен</small></span>
+          </label>
+        </header>
+
+        <div class="panel eq-preset-panel">
+          <label class="eq-preset-select">Пресет
+            <select id="eq-preset" aria-label="Пресет эквалайзера"></select>
+          </label>
+          <div class="eq-preset-actions">
+            <button type="button" class="btn" id="eq-reset">Сбросить</button>
+            <button type="button" class="btn" id="eq-delete" disabled>Удалить мой пресет</button>
+            <button type="button" class="btn" id="eq-export">Экспортировать пресеты</button>
+            <label class="btn eq-import-label" for="eq-import-file">Импортировать пресеты</label>
+            <input id="eq-import-file" class="sr-only" type="file" accept="application/json,.json" />
+          </div>
+          <form id="eq-save-form" class="eq-save-form">
+            <label>Сохранить как
+              <input id="eq-preset-name" type="text" maxlength="32" placeholder="Мой звук" autocomplete="off" />
+            </label>
+            <button type="submit" class="btn primary">Сохранить пресет</button>
+          </form>
+        </div>
+
+        <section class="panel eq-preamp-panel" aria-labelledby="eq-preamp-title">
+          <div>
+            <h2 id="eq-preamp-title">Общий уровень</h2>
+            <p class="sub">Предусиление меняет громкость до полос частот.</p>
+          </div>
+          <label class="eq-preamp-control">
+            <span>Предусиление</span>
+            <input id="eq-preamp" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Предусиление в децибелах" />
+            <output id="eq-preamp-value" for="eq-preamp">0 dB</output>
+          </label>
+        </section>
+
+        <section class="panel eq-tone-panel" aria-labelledby="eq-tone-title">
+          <header class="panel-head">
+            <div><h2 id="eq-tone-title">Тон</h2><p class="sub">Быстрая настройка низких, средних и высоких частот.</p></div>
+            <span class="eq-range-note">−12 dB <i></i> +12 dB</span>
+          </header>
+          <div id="eq-tone-controls" class="eq-tone-controls"></div>
+        </section>
+
+        <section class="panel eq-bands-panel" aria-labelledby="eq-bands-title">
+          <header class="panel-head">
+            <div><h2 id="eq-bands-title">Частоты</h2><p class="sub">Десять полос от низкого баса до верхних обертонов.</p></div>
+            <span class="eq-range-note">−12 dB <i></i> +12 dB</span>
+          </header>
+          <div id="eq-bands" class="eq-bands"></div>
+        </section>
+        <section class="panel eq-curve-panel" aria-labelledby="eq-curve-title">
+          <header class="panel-head">
+            <div><h2 id="eq-curve-title">Кривая эквалайзера</h2><p class="sub">Суммарное изменение тона, предусиления и всех полос.</p></div>
+            <span class="eq-curve-live"><i></i> Живая настройка</span>
+          </header>
+          <div class="eq-curve-wrap">
+            <svg id="eq-curve" viewBox="0 0 800 224" preserveAspectRatio="none" role="img" aria-label="График частотной характеристики эквалайзера">
+              <g class="eq-curve-grid">
+                <line x1="48" x2="790" y1="22" y2="22"/><line x1="48" x2="790" y1="61" y2="61"/>
+                <line x1="48" x2="790" y1="100" y2="100"/><line x1="48" x2="790" y1="139" y2="139"/><line x1="48" x2="790" y1="178" y2="178"/>
+                <line x1="48" x2="48" y1="22" y2="178"/><line x1="210" x2="210" y1="22" y2="178"/>
+                <line x1="420" x2="420" y1="22" y2="178"/><line x1="630" x2="630" y1="22" y2="178"/><line x1="790" x2="790" y1="22" y2="178"/>
+              </g>
+              <g class="eq-curve-y-labels"><text x="5" y="26">+24</text><text x="10" y="65">+12</text><text x="25" y="104">0</text><text x="10" y="143">−12</text><text x="10" y="182">−24</text></g>
+              <path id="eq-curve-area" class="eq-curve-area" d="" />
+              <path id="eq-curve-line" class="eq-curve-line" d="" />
+              <g id="eq-curve-points" class="eq-curve-points"></g>
+              <g class="eq-curve-x-labels"><text x="48" y="212">20 Hz</text><text x="196" y="212">100</text><text x="407" y="212">1k</text><text x="616" y="212">10k</text><text x="760" y="212">20k</text></g>
+            </svg>
+          </div>
+        </section>
+        <p id="eq-status" class="eq-status" role="status" aria-live="polite">Изменения сохраняются в этом браузере.</p>
+      </section>
+
       <section id="view-player" class="view">
         <div class="now-stage">
           <div class="now-art" id="art">
@@ -384,6 +482,14 @@
         <h1 class="page-title">Плейлисты</h1>
         <p class="sub">Придумай название, потом добавь песни поиском — как в обычном плеере.</p>
 
+        <div class="seg aurora-collection-shortcuts" role="tablist" aria-label="Разделы коллекции">
+          <button type="button" class="seg-btn" data-collection-shortcut="albums">Альбомы</button>
+          <button type="button" class="seg-btn" data-collection-shortcut="artists">Артисты</button>
+          <button type="button" class="seg-btn" data-collection-shortcut="tracks">Треки</button>
+          <button type="button" class="seg-btn" data-collection-shortcut="favorites">Избранное</button>
+          <button type="button" class="seg-btn active" data-collection-shortcut="playlists" aria-selected="true">Плейлисты</button>
+        </div>
+
         <div class="panel pl-create">
           <label class="sr-only" for="pl-name">Название плейлиста</label>
           <div class="pl-create-row">
@@ -468,12 +574,14 @@
           <div class="panel" id="ui-box">
             <header class="panel-head">
               <h3>Интерфейс</h3>
-              <p>Три раскладки: Оригинальная, Mozgolika и RaineDev. Выбор сохраняется в этом браузере.</p>
+              <p>Пять раскладок: Blakaut, Aurora, Оригинальная, Mozgolika и RaineDev. Выбор сохраняется в этом браузере.</p>
             </header>
             <label>Вид
               <select id="ui-choice">
                 <option value="original">Оригинальный</option>
+                <option value="blakaut">Blakaut</option>
                 <option value="mozgolika">Mozgolika</option>
+                <option value="aurora">Aurora</option>
                 <option value="rainedev">RaineDev</option>
               </select>
             </label>
@@ -694,6 +802,6 @@
     </div>
   </div>
   <div id="toast" class="toast" hidden></div>
-  <script src="/app.js?v=rainedev1"></script>
+  <script src="/app.js?v=ui-audit3"></script>
 </body>
 </html>

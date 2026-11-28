@@ -85,17 +85,19 @@ func Load() Config {
 		SecureCookie:         envBool("MUSIK_SECURE_COOKIE", false),
 		PublicBaseURL:        stringsTrimRightSlash(env("MUSIK_PUBLIC_BASE_URL", "")),
 		AuthAllowedOrigins:   splitCSV(env("MUSIK_AUTH_ALLOWED_ORIGINS", "")),
-		UI:                   env("MUSIK_UI", "original"),
-		FFmpegPath:           env("MUSIK_FFMPEG", "ffmpeg"),
-		ShareBitrate:         env("MUSIK_SHARE_BITRATE", "192k"),
-		ShareMaxListeners:    envInt("MUSIK_SHARE_MAX_LISTENERS", 4),
-		MobileBitrate:        env("MUSIK_MOBILE_BITRATE", "160k"),
-		MobileFormat:         stringsToLower(env("MUSIK_MOBILE_FORMAT", "aac")),
-		CORSOrigins:          splitCSV(env("MUSIK_CORS_ORIGINS", "")),
-		MultiUser:            envBool("MUSIK_MULTI_USER", false),
-		OIDCIssuer:           env("MUSIK_OIDC_ISSUER", ""),
-		OIDCClientID:         env("MUSIK_OIDC_CLIENT_ID", ""),
-		OIDCClientSecret:     env("MUSIK_OIDC_CLIENT_SECRET", ""),
+		// Aurora is the modern default. Original, Mozgolika and RaineDev remain
+		// separate selectable editions and continue to share the same player API.
+		UI:                env("MUSIK_UI", "aurora"),
+		FFmpegPath:        env("MUSIK_FFMPEG", "ffmpeg"),
+		ShareBitrate:      env("MUSIK_SHARE_BITRATE", "192k"),
+		ShareMaxListeners: envInt("MUSIK_SHARE_MAX_LISTENERS", 4),
+		MobileBitrate:     env("MUSIK_MOBILE_BITRATE", "160k"),
+		MobileFormat:      stringsToLower(env("MUSIK_MOBILE_FORMAT", "aac")),
+		CORSOrigins:       splitCSV(env("MUSIK_CORS_ORIGINS", "")),
+		MultiUser:         envBool("MUSIK_MULTI_USER", false),
+		OIDCIssuer:        env("MUSIK_OIDC_ISSUER", ""),
+		OIDCClientID:      env("MUSIK_OIDC_CLIENT_ID", ""),
+		OIDCClientSecret:  env("MUSIK_OIDC_CLIENT_SECRET", ""),
 	}
 }
 
