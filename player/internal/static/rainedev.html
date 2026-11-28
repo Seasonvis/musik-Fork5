@@ -33,7 +33,7 @@
   <title>musik · RaineDev</title>
   <link rel="stylesheet" href="/fonts.css?v=e54fa79d7a">
   <link rel="stylesheet" href="/themes/base.css">
-  <link rel="stylesheet" href="/style.css?v=entry-upload2">
+  <link rel="stylesheet" href="/style.css?v=upstream1">
   <script>try { var savedTheme=JSON.parse(localStorage.getItem("musik_theme")||"null"); if(savedTheme&&savedTheme.id&&savedTheme.id!=="ember"&&/^[a-z][a-z0-9-]{0,31}$/.test(savedTheme.id)) document.write('<link rel="stylesheet" href="/themes/'+savedTheme.id+'.css?v=retro6">'); } catch(e) {};</script>
   <link rel="stylesheet" href="/rainedev.css?v=rainedev5">
 </head>
@@ -65,7 +65,7 @@
             <span>Профиль</span>
             <select id="profile-switch" data-profile-switch aria-label="Активный профиль"></select>
           </label>
-          <button type="button" class="tab logout-tab" id="btn-logout" title="Выйти из аккаунта" hidden>Выйти</button>
+          <button type="button" class="tab logout-tab" id="btn-logout" title="Выйти из аккаунта" hidden><svg class="sidebar-nav-icon logout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.2 5.8a8 8 0 1 0 11.6 0"/></svg><span class="sidebar-nav-label">Выйти</span></button>
         </div>
       </nav>
     </header>
@@ -407,7 +407,7 @@
         </div>
         <div class="np-pane np-why" data-np-pane="why" id="now-why" hidden></div>
         <div class="np-pane" data-np-pane="lyrics" hidden>
-          <pre id="lyrics-text" class="lyrics-text">—</pre>
+          <div id="lyrics-text" class="lyrics-text">—</div>
         </div>
         <div class="queue-panel np-pane" data-np-pane="queue">
           <p class="np-queue-why" id="queue-why" hidden></p>
@@ -434,10 +434,12 @@
           <button type="button" class="seg-btn active" data-lib="tracks">Треки</button>
           <button type="button" class="seg-btn" data-lib="favorites">Избранное</button>
           <button type="button" class="seg-btn seg-link" id="seg-playlists">Плейлисты</button>
+          <button type="button" class="seg-btn" data-lib="map">Карта</button>
         </div>
         <div class="lib-tools">
           <input id="lib-filter" type="search" placeholder="Трек, альбом, игра…" autocomplete="off" aria-label="Поиск по коллекции">
           <select id="lib-sort" aria-label="Сортировка"></select>
+          <button type="button" class="btn" id="btn-deezer" title="Deezer — обложки, LRCLIB — тексты. Аудио не скачивается.">Обложки и тексты</button>
         </div>
         <div id="lib-artist-head" class="lib-artist-head" hidden>
           <button type="button" class="text-link" id="lib-artist-back">все артисты</button>
@@ -456,6 +458,110 @@
         </div>
         <ul id="lib-list" class="track-list"></ul>
         <div id="lib-grid" class="lib-grid" hidden></div>
+        <div id="lib-map" class="lib-map" hidden>
+          <div class="map-stage" id="map-stage">
+            <canvas id="map-bg" aria-hidden="true"></canvas>
+            <canvas id="map-canvas" aria-label="Граф библиотеки: похожие по звучанию треки связаны"></canvas>
+            <div class="map-labels" id="map-labels"></div>
+            <canvas class="map-overlay" id="map-overlay" aria-hidden="true"></canvas>
+            <div class="map-card" id="map-card" hidden></div>
+            <p class="map-empty sub" id="map-empty" hidden></p>
+            <div class="map-selection" id="map-selection" hidden>
+              <span id="map-sel-count"></span>
+              <button type="button" class="btn primary" id="map-sel-radio">Радио в зоне</button>
+              <button type="button" class="btn" id="map-sel-play">Играть</button>
+              <button type="button" class="btn" id="map-sel-shuffle">Перемешать</button>
+              <button type="button" class="btn" id="map-sel-taste">В вкус</button>
+              <button type="button" class="map-icon" id="map-sel-clear" aria-label="Сбросить выделение">×</button>
+            </div>
+          </div>
+          <aside class="map-panel" id="map-panel" aria-label="Настройки графа">
+            <div class="map-panel-head">
+              <strong>Граф</strong>
+              <span class="map-panel-meta" id="map-panel-meta"></span>
+              <button type="button" class="map-icon map-panel-toggle" id="map-panel-toggle" aria-label="Свернуть настройки графа" aria-expanded="true" title="Свернуть настройки графа">‹</button>
+            </div>
+
+            <section class="map-section">
+              <h3 class="map-section-title">Вид</h3>
+              <label class="map-field">
+                <span>Жанр</span>
+                <select id="map-genre" class="map-genre" aria-label="Жанр"><option value="">Все</option></select>
+              </label>
+              <label class="map-field">
+                <span>Режим</span>
+                <select id="map-mode" aria-label="Режим графа">
+                  <option value="global">Весь граф</option>
+                  <option value="local">Только вокруг текущего трека</option>
+                </select>
+              </label>
+              <label class="map-field">
+                <span>Цвет точек</span>
+                <select id="map-color-by" aria-label="Цвет узлов">
+                  <option value="mood">По настроению</option>
+                  <option value="genre">По жанру</option>
+                  <option value="flat">Один цвет</option>
+                </select>
+              </label>
+              <label class="map-field">
+                <span>Размер точек</span>
+                <select id="map-size-by" aria-label="Размер узлов">
+                  <option value="uniform">Одинаковый</option>
+                  <option value="plays">Чаще слушал — крупнее</option>
+                  <option value="favorites">Любимое крупнее</option>
+                </select>
+              </label>
+              <label class="map-field">
+                <span>Подсветка на карте</span>
+                <select id="map-taste" aria-label="Подсветка вкуса на карте">
+                  <option value="all">Все одинаково</option>
+                  <option value="familiar">Ярче то, что уже слушаешь</option>
+                  <option value="fresh">Ярче то, что почти не слушал</option>
+                </select>
+              </label>
+            </section>
+
+            <section class="map-section">
+              <h3 class="map-section-title">Связи похожести</h3>
+              <p class="map-help">Линии между треками, которые <em>звучат</em> похоже. Не ваши переходы — соседство по эмбеддингам.</p>
+              <div class="map-seg" id="map-density-seg" role="group" aria-label="Сколько связей рисовать">
+                <button type="button" class="map-seg-btn" data-density="15">Мало</button>
+                <button type="button" class="map-seg-btn" data-density="55">Обычно</button>
+                <button type="button" class="map-seg-btn" data-density="90">Много</button>
+              </div>
+              <p class="map-help" id="map-density-hint">У каждого трека рисуем средних соседей.</p>
+              <input id="map-density" type="hidden" value="55" />
+            </section>
+
+            <section class="map-section">
+              <h3 class="map-section-title">Вкус радио</h3>
+              <p class="map-help">Это уже не картинка: двигаешь — меняется, сколько нового будет в радио.</p>
+              <label class="map-field map-field-range">
+                <span>Новизна <em id="map-explore-val">—</em></span>
+                <input id="map-explore" type="range" min="5" max="70" step="5" value="25" aria-label="Новизна радио" />
+              </label>
+              <p class="map-help" id="map-explore-hint">Ближе к знакомому</p>
+              <p class="map-help">Настроения — не теги файлов: модель CLAP сравнивает звучание трека с короткими описаниями («танцы», «сон», «фокус»…) и ставит подпись там, где такие треки скучковались.</p>
+              <div class="map-moods" id="map-moods" aria-label="Настроения вкуса"></div>
+              <p class="map-help map-help-tight">Пока слушаешь: <em>сейчас</em> едет по трекам, <em>вкус</em> — центр того, что уже крутил и отметил.</p>
+              <button type="button" class="map-btn map-btn-block" id="map-taste-from-sel" hidden>Выделение → в вкус</button>
+            </section>
+
+            <section class="map-section">
+              <h3 class="map-section-title">Слои</h3>
+              <div class="map-toggles" id="map-layers" role="group" aria-label="Слои графа"></div>
+            </section>
+
+            <div class="map-panel-tools">
+              <p class="map-help">Обведи зоны — радио только оттуда. Следующий контур добавляет, Alt — вычитает.</p>
+              <button type="button" class="map-btn" id="map-lasso" aria-pressed="false">Область</button>
+              <button type="button" class="map-icon" id="map-zoom-out" aria-label="Отдалить">−</button>
+              <button type="button" class="map-icon" id="map-zoom-in" aria-label="Приблизить">+</button>
+              <button type="button" class="map-icon" id="map-fit" aria-label="Вписать граф" title="Вписать граф">⊡</button>
+              <button type="button" class="map-icon" id="map-full" aria-label="На весь экран" aria-pressed="false" title="На весь экран">⛶</button>
+            </div>
+          </aside>
+        </div>
       </section>
 
       <section id="view-collections" class="view">
@@ -546,12 +652,12 @@
           <div class="panel" id="ui-box">
             <header class="panel-head">
               <h3>Интерфейс</h3>
-              <p>Четыре раскладки: Aurora, Оригинальная, Mozgolika и RaineDev. Выбор сохраняется в этом браузере.</p>
+              <p>Пять раскладок: Nord, Aurora, Оригинальная, Mozgolika и RaineDev. Выбор сохраняется в этом браузере.</p>
             </header>
             <label>Вид
               <select id="ui-choice">
                 <option value="original">Оригинальный</option>
-                <option value="blakaut">Blakaut</option>
+                <option value="nord">Nord</option>
                 <option value="mozgolika">Mozgolika</option>
                 <option value="aurora">Aurora</option>
                 <option value="rainedev">RaineDev</option>
@@ -782,6 +888,15 @@
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
   <script src="/rainedev.js?v=rainedev3"></script>
-  <script src="/app.js?v=ui-audit3"></script>
+  <script src="/app.js?v=ui-split1"></script>
+  <script src="/app-catalog.js?v=ui-split1"></script>
+  <script src="/app-playback.js?v=ui-split1"></script>
+  <script src="/app-home-library.js?v=ui-split1"></script>
+  <script src="/app-profile.js?v=ui-split1"></script>
+  <script src="/app-collections.js?v=ui-split1"></script>
+  <script src="/app-theme.js?v=ui-split1"></script>
+  <script src="/app-map.js?v=ui-split1"></script>
+  <script src="/app-plugins.js?v=ui-split1"></script>
+  <script src="/app-bootstrap.js?v=ui-split1"></script>
 </body>
 </html>

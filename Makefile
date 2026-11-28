@@ -12,7 +12,7 @@ export
 endif
 
 up:
-	$(COMPOSE) up -d --build
+	./scripts/update-compose.sh --build
 
 down:
 	$(COMPOSE) down

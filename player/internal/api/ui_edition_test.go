@@ -20,6 +20,7 @@ func TestStaticEditionCookieSelectsPage(t *testing.T) {
 		{"", "original interface"},
 		{"mozgolika", "mozgolika interface"},
 		{"aurora", "aurora interface"},
+		{"nord", "blakaut interface"},
 		{"blakaut", "blakaut interface"},
 		{"rainedev", "rainedev interface"},
 		{"original", "original interface"},

@@ -4,6 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
+
+	"github.com/torwin-job/musik/player/internal/plugins"
 )
 
 type Config struct {
@@ -48,12 +51,21 @@ type Config struct {
 	OIDCIssuer           string
 	OIDCClientID         string
 	OIDCClientSecret     string
+	// PluginDirs is the manifest scan list; Load fills it from the environment.
+	PluginDirs          []string
+	PluginTimeout       time.Duration
+	PluginSearchTimeout time.Duration
+	PluginConcurrency   int
 }
 
 func Load() Config {
 	root := findRoot()
 	db := env("MUSIK_DB_PATH", filepath.Join(root, "data", "db", "musik.db"))
 	dataDir := env("MUSIK_DATA_DIR", filepath.Dir(filepath.Dir(db)))
+	pluginDirs, err := plugins.DefaultDirsFromEnv()
+	if err != nil {
+		pluginDirs = nil
+	}
 	return Config{
 		Root:                 root,
 		DBPath:               db,
@@ -85,19 +97,22 @@ func Load() Config {
 		SecureCookie:         envBool("MUSIK_SECURE_COOKIE", false),
 		PublicBaseURL:        stringsTrimRightSlash(env("MUSIK_PUBLIC_BASE_URL", "")),
 		AuthAllowedOrigins:   splitCSV(env("MUSIK_AUTH_ALLOWED_ORIGINS", "")),
-		// Aurora is the modern default. Original, Mozgolika and RaineDev remain
-		// separate selectable editions and continue to share the same player API.
-		UI:                env("MUSIK_UI", "aurora"),
-		FFmpegPath:        env("MUSIK_FFMPEG", "ffmpeg"),
-		ShareBitrate:      env("MUSIK_SHARE_BITRATE", "192k"),
-		ShareMaxListeners: envInt("MUSIK_SHARE_MAX_LISTENERS", 4),
-		MobileBitrate:     env("MUSIK_MOBILE_BITRATE", "160k"),
-		MobileFormat:      stringsToLower(env("MUSIK_MOBILE_FORMAT", "aac")),
-		CORSOrigins:       splitCSV(env("MUSIK_CORS_ORIGINS", "")),
-		MultiUser:         envBool("MUSIK_MULTI_USER", false),
-		OIDCIssuer:        env("MUSIK_OIDC_ISSUER", ""),
-		OIDCClientID:      env("MUSIK_OIDC_CLIENT_ID", ""),
-		OIDCClientSecret:  env("MUSIK_OIDC_CLIENT_SECRET", ""),
+		// Aurora is the default; all five editions share the same player API.
+		UI:                  env("MUSIK_UI", "aurora"),
+		FFmpegPath:          env("MUSIK_FFMPEG", "ffmpeg"),
+		ShareBitrate:        env("MUSIK_SHARE_BITRATE", "192k"),
+		ShareMaxListeners:   envInt("MUSIK_SHARE_MAX_LISTENERS", 4),
+		MobileBitrate:       env("MUSIK_MOBILE_BITRATE", "160k"),
+		MobileFormat:        stringsToLower(env("MUSIK_MOBILE_FORMAT", "aac")),
+		CORSOrigins:         splitCSV(env("MUSIK_CORS_ORIGINS", "")),
+		MultiUser:           envBool("MUSIK_MULTI_USER", false),
+		OIDCIssuer:          env("MUSIK_OIDC_ISSUER", ""),
+		OIDCClientID:        env("MUSIK_OIDC_CLIENT_ID", ""),
+		OIDCClientSecret:    env("MUSIK_OIDC_CLIENT_SECRET", ""),
+		PluginDirs:          pluginDirs,
+		PluginTimeout:       time.Duration(envInt("MUSIK_PLUGIN_TIMEOUT", 900)) * time.Second,
+		PluginSearchTimeout: time.Duration(envInt("MUSIK_PLUGIN_SEARCH_TIMEOUT", 30)) * time.Second,
+		PluginConcurrency:   envInt("MUSIK_PLUGIN_CONCURRENCY", 2),
 	}
 }
 

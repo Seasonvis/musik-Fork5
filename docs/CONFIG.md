@@ -21,7 +21,7 @@ openssl rand -hex 32     # генератор для паролей, токен�
 
 | Переменная | Значение |
 | --- | --- |
-| `MUSIK_LIBRARY` | Путь к музыке **на хосте**. В контейнерах она видна как `/music`; worker читает её только для чтения. |
+| `MUSIK_LIBRARY` | Путь к музыке **на хосте**. В контейнерах она видна как `/music`. Player монтирует её на запись: плагин кладёт сюда импортированные файлы. Worker читает её только для чтения. |
 
 ## 2. Вход: один владелец (по умолчанию)
 
@@ -108,7 +108,7 @@ Redirect URI клиента: `<MUSIK_PUBLIC_BASE_URL>/api/auth/oidc/default/call
 
 | Переменная | Значение |
 | --- | --- |
-| `MUSIK_UI` | Интерфейс по умолчанию: `aurora` (современная раскладка), `original`, `mozgolika` или `rainedev`. Браузер переключает его в «Профиль → Интерфейс». |
+| `MUSIK_UI` | Интерфейс по умолчанию: `aurora`; также доступны `original`, `mozgolika`, `nord` и `rainedev`. Старое значение `blakaut` продолжает работать. Браузер переключает его в «Профиль → Интерфейс». |
 | `MUSIK_PUBLIC_BASE_URL` | Также нужен в однопользовательском режиме для ссылок «поделиться радио» и QR. |
 | `MUSIK_MOBILE_FORMAT`, `MUSIK_MOBILE_BITRATE` | Перекодирование для телефона: `aac`/`mp3`, по умолчанию `aac`, `160k`. |
 | `MUSIK_SHARE_BITRATE`, `MUSIK_SHARE_MAX_LISTENERS` | Поток «поделиться радио»: `192k`, 4 слушателя. |
@@ -140,6 +140,26 @@ Redirect URI клиента: `<MUSIK_PUBLIC_BASE_URL>/api/auth/oidc/default/call
 | `MUSIK_NIGHTLY_MIXES_TIMEZONE` | `UTC` в Compose | IANA-зона, например `Europe/Moscow`. |
 | `MUSIK_WATCH_DEBOUNCE_SEC`, `MUSIK_WATCH_CLUSTERS`, `MUSIK_WATCH_MIXES` | 45, 1, 1 | Для `musik watch`: пауза после изменений в папке и что пересчитывать. |
 | `MUSIK_WORKER_JOB_KINDS` | все | Виды заданий этого воркера, JSON-список, например `["embed","full_rescan"]`, если работают несколько воркеров (отдельный GPU). |
+
+## 9. Плагины
+
+Плеер не скачивает плагины и не кладёт их в образ. Manifest (`*.json`) лежит
+прямо в каталоге плагинов; executable — рядом или в подкаталоге. Протокол —
+[sdk/plugin/v1/README.md](../sdk/plugin/v1/README.md). После успешного импорта
+плеер ставит обычный `full_rescan`.
+
+| Переменная | По умолчанию | Смысл |
+| --- | --- | --- |
+| `MUSIK_PLUGIN_DIRS` | `$XDG_DATA_HOME/musik/plugins` или `~/.local/share/musik/plugins` | Каталоги manifest. Непустое значение заменяет умолчание. Несколько путей разделяет системный разделитель (`:` на Linux). В Compose это **один** каталог на хосте: он монтируется на запись как `/plugins`, а процесс внутри контейнера видит `MUSIK_PLUGIN_DIRS=/plugins`. |
+| `MUSIK_PLUGIN_TIMEOUT` | 900 | Секунды на одну задачу импорта. |
+| `MUSIK_PLUGIN_SEARCH_TIMEOUT` | 30 | Секунды на `library.search` и `account.auth`. Короче, чем импорт. |
+| `MUSIK_PLUGIN_CONCURRENCY` | 2 | Сколько процессов плагинов может работать одновременно. |
+
+Свои переменные плагин читает из окружения процесса. Плеер прокидывает его
+дальше и вырезает только собственные секреты (`MUSIK_PASSWORD`,
+`MUSIK_API_TOKEN`, `MUSIK_SESSION_SECRET`, `MUSIK_OIDC_CLIENT_SECRET`,
+`MUSIK_DATABASE_URL`). Каталог плагина в Docker смонтирован на запись, чтобы
+executable хранил сессию рядом с собой. Плеер token-файлы не пишет.
 
 ## Пример: один владелец, SQLite
 

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/torwin-job/musik/player/internal/api"
@@ -22,6 +23,33 @@ func attachStatic(t *testing.T, server *api.Server) {
 	server.Static = http.FS(sub)
 }
 
+func TestUIScriptModulesAreEmbeddedInOrder(t *testing.T) {
+	scripts := []string{
+		"/app.js", "/app-catalog.js", "/app-playback.js", "/app-home-library.js",
+		"/app-profile.js", "/app-collections.js", "/app-theme.js", "/app-map.js",
+		"/app-plugins.js", "/app-bootstrap.js",
+	}
+	for _, page := range []string{"index.html", "mozgolika.html", "blakaut.html", "rainedev.html"} {
+		body, err := static.FS.ReadFile(page)
+		if err != nil {
+			t.Fatalf("read %s: %v", page, err)
+		}
+		last := -1
+		for _, script := range scripts {
+			if _, err := static.FS.ReadFile(strings.TrimPrefix(script, "/")); err != nil {
+				t.Fatalf("embedded script %s: %v", script, err)
+			}
+			position := strings.Index(string(body), `src="`+script)
+			if position < 0 {
+				t.Errorf("%s does not load %s", page, script)
+			} else if position <= last {
+				t.Errorf("%s loads %s out of order", page, script)
+			}
+			last = position
+		}
+	}
+}
+
 func TestStaticCacheHeaders(t *testing.T) {
 	server := openTestServer(t)
 	attachStatic(t, server)
@@ -31,6 +59,7 @@ func TestStaticCacheHeaders(t *testing.T) {
 	}{
 		{"/", "no-cache"},
 		{"/app.js", "no-cache"},
+		{"/app-playback.js", "no-cache"},
 		{"/style.css", "no-cache"},
 		{"/fonts.css", "no-cache"},
 		{"/themes/base.css", "no-cache"},

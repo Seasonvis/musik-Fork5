@@ -22,10 +22,12 @@ dependencies = [
   "sqlalchemy>=2.0,<3",
   "alembic>=1.13,<2",
   "psycopg[binary]>=3.2,<4",
+  # library map projection; numba and scikit-learn already come with librosa
+  "umap-learn>=0.5.5",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0.0"]
+dev = ["pytest>=8.0.0", "jsonschema>=4.18.0"]
 # chromaprint system package required for fingerprinting (pyacoustid)
 fingerprint = ["pyacoustid>=1.3.0"]
 
@@ -40,4 +42,5 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "sdk/plugin/v1/python/tests"]
+pythonpath = ["sdk/plugin/v1/python/src"]

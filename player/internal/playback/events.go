@@ -3,6 +3,7 @@ package playback
 import (
 	"database/sql"
 	"errors"
+	"log"
 	"time"
 
 	"github.com/torwin-job/musik/player/internal/db"
@@ -154,8 +155,11 @@ func (e *Engine) ApplyEvent(sess *Session, ev Event) EventResult {
 		} else if (ev.Type == "skip" || reason == "skipped") && ratio < 0.3 {
 			outcome = "early_skip"
 		}
+		lifeStarted := time.Now()
 		lifecycle, err := apply(outcome, ratio)
+		lifeMs := time.Since(lifeStarted).Milliseconds()
 		if err != nil {
+			log.Printf("playback close type=%s track=%d outcome=%s life_ms=%d err=%q", ev.Type, ev.TrackID, outcome, lifeMs, err.Error())
 			return EventResult{Error: err.Error()}
 		}
 		if !lifecycle.Inserted {
@@ -178,15 +182,19 @@ func (e *Engine) ApplyEvent(sess *Session, ev Event) EventResult {
 			}
 		}
 		signed, action := taste.WeightFromListen(listened, dur, reason)
+		var finishedVec []float32
 		if row, ok := e.Idx.RowOf(ev.TrackID); ok {
 			vector := e.Idx.Vector(row)
 			if outcome == "finished" {
 				if signed <= 0 {
 					signed = 1
 				}
+				// Update in-memory taste before Advance so a refill ranks with
+				// the new profile; persist to DB after Advance so stream warm
+				// for the next track starts before the slower profile writes.
 				e.TasteState.UpdatePositive(vector, signed, e.Cfg.TasteAlpha,
 					db.DayPart(time.Now().Hour()), &sess.TasteState)
-				e.PersistTaste(vector, signed, e.Cfg.TasteAlpha)
+				finishedVec = vector
 			} else if outcome == "early_skip" {
 				e.TasteState.AddEarlySkip(&sess.TasteState, vector, 1-ratio)
 				signed = 0
@@ -203,9 +211,6 @@ func (e *Engine) ApplyEvent(sess *Session, ev Event) EventResult {
 		if outcome == "finished" {
 			_ = e.Store.BumpRecStats(ev.TrackID, 0, 0, 1)
 			e.Idx.BumpCompletedLocal(ev.TrackID)
-			if row, ok := e.Idx.RowOf(ev.TrackID); ok {
-				e.learnActiveContexts(sess, e.Idx.Vector(row), 1)
-			}
 		}
 		if sess.Prev != 0 && sess.Prev != ev.TrackID && sess.Mode != "share" {
 			provenance := "radio"
@@ -216,7 +221,27 @@ func (e *Engine) ApplyEvent(sess *Session, ev Event) EventResult {
 		}
 		e.ObserveExploreOutcome(source, outcome, true)
 		e.ExcludeTrack(sess, ev.TrackID)
+		advanceStarted := time.Now()
 		nextID := e.Advance(sess)
+		advanceMs := time.Since(advanceStarted).Milliseconds()
+		// The phone waits on this response. Centroid rebuild used to run here
+		// and held the session for tens of seconds, so track_end timed out.
+		// Memory taste is already updated; the database write can follow.
+		if len(finishedVec) > 0 {
+			vec := append([]float32(nil), finishedVec...)
+			ids := append([]string(nil), sess.ActiveContextIDs...)
+			signedCopy := signed
+			alpha := e.Cfg.TasteAlpha
+			trackID := ev.TrackID
+			e.enqueue(func() {
+				started := time.Now()
+				e.PersistTaste(vec, signedCopy, alpha)
+				e.learnContextIDs(ids, vec, 1)
+				log.Printf("playback taste track=%d ms=%d", trackID, time.Since(started).Milliseconds())
+			})
+		}
+		log.Printf("playback close type=%s track=%d outcome=%s life_ms=%d advance_ms=%d taste_ms=0 next=%d",
+			ev.Type, ev.TrackID, outcome, lifeMs, advanceMs, nextID)
 		return EventResult{
 			OK: true, IsEnd: true, SignedWeight: signed,
 			NextID: nextID, Ended: nextID == 0,

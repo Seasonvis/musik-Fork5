@@ -93,11 +93,17 @@ body::before {
   transition: color .38s ease, transform .38s cubic-bezier(.2, .8, .2, 1);
 }
 .tab.active .aurora-nav-ico { color: var(--accent2); transform: scale(1.08); }
+html:is([data-edition="aurora"], [data-ui="blakaut"]) .top .tabs .tab[data-plugin-tab="hub"],
+html:is([data-edition="aurora"], [data-ui="blakaut"]) .top .tabs .tab[data-plugin-tab="hub"].active,
+html:is([data-edition="aurora"], [data-ui="blakaut"]) .top .tabs .tab[data-plugin-tab="hub"]:hover {
+  color: #b7b2a9;
+}
 .tab[data-nav="listen"]::before { content: "◉"; }
 .tab[data-nav="search"]::before { content: "⌕"; font-size: 1.7rem; }
 .tab[data-nav="collection"]::before { content: "▦"; }
 .tab[data-nav="me"]::before { content: "◌"; }
 .tab[data-nav="now"]::before { content: "♪"; }
+.tab[data-view="import"]::before { content: "⇩"; }
 .tabs .tab[data-nav="search"] { display: none !important; }
 .tabs .tab-secondary[data-view="collections"] { display: none !important; }
 .tab.active {
@@ -629,7 +635,7 @@ html[data-edition="aurora"] .np-tabs:not(.indicator-ready) .np-tab.active { back
 html[data-edition="aurora"] .track-row.aurora-track-row { min-width: 0; }
 html[data-edition="aurora"] .track-row.aurora-track-row .row-actions { min-width: 0; flex-wrap: wrap; }
 
-/* Shared finishing touches for Aurora and Blakaut. */
+/* Shared finishing touches for Aurora and Nord. */
 html:is([data-edition="aurora"], [data-ui="blakaut"]) .top .brand-dot { display: none; }
 html:is([data-edition="aurora"], [data-ui="blakaut"]) .top .brand .sidebar-brand-wordmark {
   color: transparent;
@@ -788,17 +794,27 @@ html[data-edition="aurora"] #view-home .shelf-nav.prev::before { transform: tran
   to { filter: hue-rotate(360deg); }
 }
 @keyframes aurora-frame-color {
-  0%, 100% { border-color: rgba(156, 124, 255, .32); }
-  33% { border-color: rgba(70, 214, 189, .36); }
-  67% { border-color: rgba(98, 168, 255, .38); }
+  0%, 100% { border-color: rgba(156, 124, 255, .25); }
+  33% { border-color: rgba(70, 214, 189, .28); }
+  67% { border-color: rgba(98, 168, 255, .29); }
 }
-html[data-edition="aurora"] :is(.panel, .mix-card:not(.busy), .lib-tile, .upload-card, .pl-quick-card, .shelf-nav, .shelf-row, .eq-fader, .eq-curve-wrap) {
-  animation: aurora-frame-color 9s ease-in-out infinite;
+@keyframes aurora-line-color {
+  0%, 100% { stroke: #9c7cff; }
+  33% { stroke: #46d6bd; }
+  67% { stroke: #62a8ff; }
+}
+@keyframes aurora-point-color {
+  0%, 100% { fill: #bba7ff; }
+  33% { fill: #9be8dd; }
+  67% { fill: #9fc9ff; }
+}
+html[data-edition="aurora"] :is(.top, .home-intro, .panel, .mix-card:not(.busy), .lib-tile, .upload-card, .pl-quick-card, .dropzone, .queue-panel, .jobs-panel, .op-bar, .np-side, .np-tabs, .seg, .shelf-nav, .shelf-row, .eq-fader, .eq-curve-wrap, .eq-tone-knob) {
+  animation: aurora-frame-color 14s ease-in-out infinite;
 }
 html[data-edition="aurora"] #view-equalizer .eq-fader {
   background-image: linear-gradient(125deg, rgba(156, 124, 255, .13), rgba(70, 214, 189, .1), rgba(98, 168, 255, .13), rgba(156, 124, 255, .13));
   background-size: 250% 100%;
-  animation: aurora-frame-color 9s ease-in-out infinite, aurora-spectrum-flow 7s linear infinite;
+  animation: aurora-frame-color 14s ease-in-out infinite, aurora-spectrum-flow 8s linear infinite alternate;
 }
 html[data-edition="aurora"] #view-equalizer .eq-fader::before,
 html[data-edition="aurora"] #view-equalizer .eq-fader::after {
@@ -890,4 +906,183 @@ html[data-edition="aurora"] #view-player #seek::-moz-range-thumb {
   background: linear-gradient(120deg, #9c7cff, #46d6bd, #62a8ff);
   box-shadow: 0 0 0 3px rgba(156, 124, 255, .18), 0 0 12px rgba(70, 214, 189, .32);
   cursor: grab;
+}
+
+/* Moving color stays on accents and reacts more strongly only on hover. */
+html[data-edition="aurora"] :is(.btn.primary:not(#btn-radio), .btn.hero-play:not(#btn-radio), .icon-btn.play-btn, .pl-card-play, #lib-artist-play) {
+  background-image: linear-gradient(110deg, #9c7cff, #bc8cff 28%, #65d8c7 58%, #62a8ff 78%, #9c7cff) !important;
+  background-size: 250% 100%;
+  animation: aurora-spectrum-flow 12s linear infinite alternate;
+}
+html[data-edition="aurora"] :is(.seg.indicator-ready, .np-tabs.indicator-ready)::before,
+html[data-edition="aurora"] #view-collections .aurora-collection-shortcuts .seg-btn.active {
+  background-size: 250% 100%;
+  animation: aurora-spectrum-flow 10s linear infinite alternate;
+}
+html[data-edition="aurora"] .tab.active {
+  background-size: 220% 100%;
+  animation: aurora-spectrum-flow 16s linear infinite alternate;
+}
+html[data-edition="aurora"] #mix-cards .mix-card:first-child:not(.busy) {
+  background-size: 240% 100%;
+  animation: aurora-frame-color 14s ease-in-out infinite, aurora-spectrum-flow 13s linear infinite alternate;
+}
+html[data-edition="aurora"] :is(.btn:not(.primary):not(#btn-radio), .chip, .tiny, .icon-btn:not(.play-btn)):hover {
+  background-image: linear-gradient(110deg, rgba(156, 124, 255, .16), rgba(70, 214, 189, .12), rgba(98, 168, 255, .16));
+  background-size: 230% 100%;
+  animation: aurora-spectrum-flow 7s linear infinite alternate;
+}
+html[data-edition="aurora"] #view-home .card-heart.on {
+  color: #10152d;
+  background: linear-gradient(110deg, #b49bff, #8ce4d9, #a6c6ff, #b49bff);
+  background-size: 230% 100%;
+  animation: aurora-spectrum-flow 10s linear infinite alternate;
+}
+html[data-edition="aurora"] :is(.job-progress > span, .taste-bar i) {
+  background: linear-gradient(110deg, #9c7cff, #46d6bd, #62a8ff, #9c7cff);
+  background-size: 250% 100%;
+  animation: aurora-spectrum-flow 12s linear infinite alternate;
+}
+html[data-edition="aurora"] #view-equalizer .eq-curve-line {
+  animation: aurora-line-color 14s ease-in-out infinite;
+}
+html[data-edition="aurora"] #view-equalizer .eq-curve-points circle {
+  animation: aurora-point-color 14s ease-in-out infinite;
+}
+html[data-edition="aurora"] :is(.mix-card:hover, .lib-tile:hover) .cover-blob {
+  background-size: 240% 240%;
+  animation: aurora-spectrum-flow 9s linear infinite alternate;
+}
+html[data-edition="aurora"] body:not(.app-entering) .mini-player,
+html[data-edition="aurora"] #view-player .now-art:not(.has-art) {
+  animation: aurora-frame-color 14s ease-in-out infinite;
+}
+html[data-edition="aurora"] #view-player .now-art.has-art {
+  animation: artwork-arrive .9s cubic-bezier(.2, .8, .2, 1), aurora-frame-color 14s ease-in-out infinite;
+}
+
+/* The preamp is a slim line; the larger handle remains easy to grab. */
+html[data-edition="aurora"] #view-equalizer #eq-preamp {
+  height: 4px;
+  min-height: 4px;
+}
+html[data-edition="aurora"] #view-equalizer #eq-preamp::-webkit-slider-runnable-track { height: 4px; }
+html[data-edition="aurora"] #view-equalizer #eq-preamp::-moz-range-track,
+html[data-edition="aurora"] #view-equalizer #eq-preamp::-moz-range-progress { height: 4px; }
+html[data-edition="aurora"] #view-equalizer #eq-preamp::-webkit-slider-thumb { margin-top: -7px; }
+
+html[data-edition="aurora"] .import-empty {
+  max-width: 46rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .18);
+}
+html[data-edition="aurora"] .import-empty h2 { margin: 0 0 .4rem; }
+html[data-edition="aurora"] .import-empty p { margin: 0; color: var(--muted); }
+
+/* The map belongs to the collection workspace, beside the sidebar. */
+html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view .shell,
+html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view main {
+  max-width: none;
+}
+html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view .shell {
+  padding-inline: clamp(12px, 2vw, 28px);
+}
+html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .lib-map {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  min-height: 360px;
+  margin: 1rem 0 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .2);
+}
+html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .map-stage {
+  border-radius: inherit;
+  background: radial-gradient(circle at 22% 18%, rgba(156, 124, 255, .13), transparent 35%),
+    radial-gradient(circle at 80% 84%, rgba(70, 214, 189, .09), transparent 40%), var(--bg2);
+}
+html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .map-panel {
+  top: 16px;
+  right: 16px;
+  width: min(290px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--surface-strong) 93%, var(--bg));
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .23);
+}
+html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .map-panel.is-collapsed {
+  width: 58px;
+  padding: 8px;
+}
+html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .map-selection {
+  bottom: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface-strong);
+}
+html[data-edition="aurora"] body.map-view #view-library :is(.map-btn, .map-icon, .map-chip, .map-seg-btn, .map-mood) {
+  border: 1px solid rgba(198, 208, 255, .13);
+  background-color: rgba(46, 54, 86, .38);
+  color: var(--fg-soft);
+  transition: color .3s ease, border-color .3s ease, background-color .3s ease, transform .3s ease;
+}
+html[data-edition="aurora"] body.map-view #view-library :is(.map-btn, .map-icon, .map-chip, .map-seg-btn, .map-mood):hover:not(:disabled) {
+  border-color: rgba(156, 124, 255, .42);
+  background-color: rgba(100, 91, 164, .26);
+  color: var(--fg);
+  transform: translateY(-1px);
+}
+html[data-edition="aurora"] body.map-view #view-library :is(.map-btn[aria-pressed="true"], .map-chip[aria-pressed="true"], .map-seg-btn[aria-pressed="true"], .map-mood[aria-pressed="true"]) {
+  border-color: rgba(156, 124, 255, .48);
+  background: rgba(156, 124, 255, .22);
+  color: var(--fg);
+}
+html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .lib-map.is-full {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh !important;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  z-index: 1000;
+}
+@media (max-width: 720px) {
+  html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .lib-map:not(.is-full) {
+    height: auto !important;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .lib-map:not(.is-full) .map-stage {
+    position: relative;
+    height: var(--map-stage-height, 60dvh);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+  }
+  html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .lib-map:not(.is-full) .map-panel {
+    position: relative;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    width: 100%;
+    max-height: none;
+    margin-top: 12px;
+  }
+  html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .lib-map:not(.is-full) .map-selection { bottom: 12px; }
+  html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .lib-map.is-full .map-stage { position: absolute; inset: 0; height: 100%; }
+  html:is([data-edition="aurora"], [data-ui="blakaut"]) body.map-view #view-library .lib-map.is-full .map-panel {
+    top: 12px;
+    right: 12px;
+    bottom: auto;
+    left: auto;
+    width: min(290px, calc(100% - 24px));
+    max-height: calc(100% - 24px);
+  }
 }

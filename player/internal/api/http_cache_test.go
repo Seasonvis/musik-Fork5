@@ -9,6 +9,7 @@ func TestStaticCacheControl(t *testing.T) {
 		{"/", "no-cache"},
 		{"/index.html", "no-cache"},
 		{"/app.js", "no-cache"},
+		{"/app-playback.js", "no-cache"},
 		{"/style.css", "no-cache"},
 		{"/fonts.css", "no-cache"},
 		{"/themes/base.css", "no-cache"},

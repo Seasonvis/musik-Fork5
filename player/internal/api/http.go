@@ -131,7 +131,7 @@ func (s *Server) uiPage(r *http.Request) string {
 		choice = c.Value
 	}
 	switch choice {
-	case "blakaut":
+	case "nord", "blakaut":
 		return "blakaut.html"
 	case "aurora":
 		return "aurora.html"
@@ -159,12 +159,15 @@ func staticCacheControl(path string) string {
 	switch path {
 	case "/", "", "/index.html", "/blakaut.html", "/mozgolika.html", "/aurora.html", "/rainedev.html":
 		// Revalidate the page itself: with max-age=3600 a browser keeps an old
-		// index.html (and the app.js it pairs with) for up to an hour after a deploy.
+		// index.html (and the UI scripts it pairs with) for up to an hour after a deploy.
 		return "no-cache"
-	case "/app.js", "/style.css", "/fonts.css", "/redesign.css", "/aurora.css", "/blakaut.css", "/rainedev.css", "/rainedev.js":
+	case "/app.js", "/sw.js", "/style.css", "/fonts.css", "/redesign.css", "/aurora.css", "/blakaut.css", "/rainedev.css", "/rainedev.js":
 		// Revalidate with the page. max-age kept a stale UI for an hour after a refresh.
 		return "no-cache"
 	default:
+		if strings.HasPrefix(path, "/app-") && strings.HasSuffix(path, ".js") {
+			return "no-cache"
+		}
 		if strings.HasPrefix(path, "/themes/") && strings.HasSuffix(path, ".css") {
 			return "no-cache"
 		}
@@ -250,7 +253,12 @@ func (s *Server) staticVersion() string {
 		return ""
 	}
 	h := sha256.New()
-	for _, name := range []string{"index.html", "mozgolika.html", "aurora.html", "blakaut.html", "rainedev.html", "app.js", "style.css", "redesign.css", "aurora.css", "blakaut.css", "rainedev.css", "rainedev.js"} {
+	for _, name := range []string{
+		"index.html", "mozgolika.html", "aurora.html", "blakaut.html", "rainedev.html",
+		"app.js", "app-catalog.js", "app-playback.js", "app-home-library.js", "app-profile.js",
+		"app-collections.js", "app-theme.js", "app-map.js", "app-plugins.js", "app-bootstrap.js",
+		"style.css", "redesign.css", "aurora.css", "blakaut.css", "rainedev.css", "rainedev.js",
+	} {
 		f, err := s.Static.Open(name)
 		if err != nil {
 			continue
