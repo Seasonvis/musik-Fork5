@@ -489,8 +489,6 @@ function wireUiChoice() {
 }
 
 function wireEditorNavigation() {
-  const root = document.documentElement;
-  if (root.dataset.edition !== "aurora" && root.dataset.ui !== "blakaut") return;
   const nav = document.querySelector(".top .tabs");
   const main = document.querySelector(".shell main");
   if (!nav || !main) return;
@@ -503,7 +501,7 @@ function wireEditorNavigation() {
     button.dataset.nav = "editor";
     button.setAttribute("aria-label", "Редактор");
     button.innerHTML = "<span>Редактор</span>";
-    const anchor = nav.querySelector('[data-view="equalizer"]') || nav.querySelector('[data-view="home"]');
+    const anchor = nav.querySelector('[data-view="equalizer"]') || nav.querySelector('[data-view="home"]') || nav.lastElementChild;
     anchor?.after(button);
   }
 
@@ -512,8 +510,412 @@ function wireEditorNavigation() {
     view.id = "view-editor";
     view.className = "view";
     view.setAttribute("aria-label", "Редактор");
+    view.classList.add("tag-editor-view");
+    view.innerHTML = `
+      <header class="tag-editor-head">
+        <div class="tag-editor-head-copy">
+          <span class="eyebrow">Мастерская библиотеки</span>
+          <h1 class="page-title">Редактор</h1>
+          <p class="sub">Наведи порядок в метаданных, обложках и файлах — всё в одном месте.</p>
+        </div>
+        <div class="tag-editor-capabilities" aria-label="Возможности редактора">
+          <span>Теги</span><span>Обложки</span><span>Пакетно</span>
+        </div>
+      </header>
+
+      <section class="tag-editor-pick panel" aria-labelledby="editor-pick-title">
+        <div class="tag-editor-section-title">
+          <span class="tag-editor-section-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          </span>
+          <div><h2 id="editor-pick-title">Выбери трек или альбом</h2><p>Редактируй один файл либо общие теги всего альбома.</p></div>
+        </div>
+        <div class="editor-source-mode" role="tablist" aria-label="Режим редактора">
+          <button type="button" class="active" role="tab" aria-selected="true" data-editor-mode="track">Один трек</button>
+          <button type="button" role="tab" aria-selected="false" data-editor-mode="album">Целый альбом</button>
+        </div>
+        <div class="tag-editor-pick-controls">
+          <label><span>Поиск по библиотеке</span><input type="search" data-editor-search placeholder="Название, исполнитель или альбом"></label>
+          <label><span data-editor-choice-label>Трек</span><select data-editor-track><option value="">Загрузка библиотеки…</option></select></label>
+          <button type="button" class="btn primary tag-editor-open" data-editor-load>Открыть</button>
+        </div>
+      </section>
+
+      <form class="tag-editor-workspace editor-album-workspace panel" data-editor-album-form hidden>
+        <header class="tag-editor-workspace-head">
+          <div><span class="panel-kicker">Целый альбом</span><h2 data-editor-album-title>Общие теги альбома</h2><p class="editor-album-sub" data-editor-album-meta></p></div>
+          <span class="tag-editor-save-state" data-editor-album-status></span>
+        </header>
+        <div class="editor-album-layout">
+          <aside class="editor-album-tracks-wrap">
+            <div class="editor-album-tracks-head"><strong>Треки</strong><span>Нажми, чтобы редактировать отдельно</span></div>
+            <div class="editor-album-tracks" data-editor-album-tracks></div>
+          </aside>
+          <div class="editor-album-common">
+            <p class="editor-album-hint">Отметь только те поля, которые нужно одинаково изменить у всех треков.</p>
+            <div class="editor-album-fields" data-editor-album-fields></div>
+            <div class="editor-album-cover-row">
+              <label class="editor-album-apply"><input type="checkbox" data-album-cover-apply><span>Применить новую обложку ко всем трекам</span></label>
+              <label class="editor-file-button"><span>Выбрать изображение</span><input type="file" accept="image/*" data-editor-album-cover></label>
+              <label class="editor-album-apply editor-danger-check"><input type="checkbox" data-editor-album-cover-remove><span>Удалить обложку у всех треков</span></label>
+            </div>
+          </div>
+        </div>
+        <footer class="tag-editor-actions">
+          <p>Изменения будут записаны во все музыкальные файлы выбранного альбома.</p>
+          <button type="submit" class="btn primary">Сохранить весь альбом</button>
+        </footer>
+      </form>
+
+      <form class="tag-editor-workspace panel" data-editor-form hidden>
+        <header class="tag-editor-workspace-head">
+          <div><button type="button" class="tiny editor-back-album" data-editor-back-album hidden>К выбранному альбому</button><span class="panel-kicker">Один трек</span><h2>Метаданные файла</h2></div>
+          <span class="tag-editor-save-state" data-editor-status></span>
+        </header>
+        <div class="tag-editor-workspace-grid">
+          <aside class="tag-editor-cover">
+            <div class="editor-cover-frame">
+              <span class="editor-cover-placeholder" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+              </span>
+              <img data-editor-cover alt="Обложка трека">
+            </div>
+            <div class="tag-editor-cover-copy"><strong>Обложка</strong><span>JPG, PNG или WebP</span></div>
+            <label class="editor-file-button"><span>Заменить изображение</span><input type="file" accept="image/*" data-editor-cover-file></label>
+            <label class="editor-tool-check editor-danger-check"><input type="checkbox" data-editor-cover-remove><span>Удалить вшитую обложку</span></label>
+          </aside>
+          <div class="tag-editor-fields" data-editor-fields></div>
+        </div>
+        <footer class="tag-editor-actions">
+          <p>Изменения будут записаны непосредственно в музыкальный файл.</p>
+          <button type="submit" class="btn primary">Сохранить изменения</button>
+        </footer>
+      </form>
+
+      <details class="editor-toolbox panel">
+        <summary>
+          <span class="tag-editor-section-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5-5L12 3.6 8.4 7.2 6.1 4.9a4 4 0 0 0 5 5L4 17a2.1 2.1 0 0 0 3 3l7.1-7.1a4 4 0 0 0 5-5l-2.3 2.3-3-3Z"/></svg>
+          </span>
+          <span class="editor-toolbox-summary-copy"><strong>Пакетные инструменты</strong><small>Обработка нескольких треков, переименование и конвертация</small></span>
+          <span class="editor-toolbox-chevron" aria-hidden="true"></span>
+        </summary>
+        <div class="editor-toolbox-body">
+          <div class="editor-batch-picker">
+            <div><span class="panel-kicker">Область действия</span><h3>Треки для операции</h3><p>Используй Ctrl или Shift, чтобы выбрать несколько записей.</p></div>
+            <select multiple size="7" data-editor-batch aria-label="Треки для пакетной операции"></select>
+            <label class="editor-tool-check editor-all-check"><input type="checkbox" data-tool-all><span><strong>Вся библиотека</strong><small>Игнорировать выбранные треки</small></span></label>
+          </div>
+          <div class="editor-tool-grid">
+            <label><span>Шаблон имени → теги</span><input data-tool-parse value="{artist} - {title}"></label>
+            <label><span>Шаблон переименования</span><input data-tool-rename value="{track:02d} - {title}"></label>
+            <label><span>Правка текста</span><select data-tool-text><option value="trim">Удалить лишние пробелы</option><option value="title">Заглавные буквы</option><option value="upper">ВЕРХНИЙ РЕГИСТР</option><option value="lower">нижний регистр</option><option value="sentence">Первое слово с большой</option><option value="brackets">Удалить текст в скобках</option><option value="feat">Перенести feat. в исполнитель</option></select></label>
+            <label><span>Формат конвертации</span><select data-tool-convert><option value="flac">FLAC без потерь</option><option value="alac">ALAC / M4A без потерь</option><option value="wav16">WAV 16 бит</option><option value="wav24">WAV 24 бита</option><option value="mp3_320">MP3 320 kbps</option><option value="mp3_v0">MP3 VBR V0</option><option value="mp3_192">MP3 192 kbps</option><option value="aac256">AAC M4A 256 kbps</option><option value="ogg6">OGG Vorbis</option><option value="opus160">Opus 160 kbps</option></select></label>
+            <label class="editor-tool-check"><input type="checkbox" data-tool-converted><span>Сохранять результат в папку converted</span></label>
+            <label class="editor-tool-check editor-danger-check"><input type="checkbox" data-tool-delete-source><span>Удалить оригиналы после конвертации</span></label>
+            <label class="editor-tool-check"><input type="checkbox" data-tool-force-cover><span>Перезаписать существующие обложки</span></label>
+            <label class="editor-cue-field"><span>CUE-лист</span><input type="file" accept=".cue,text/plain" data-tool-cue></label>
+          </div>
+          <div class="editor-tool-actions-head"><div><span class="panel-kicker">Действие</span><h3>Что сделать с файлами</h3></div></div>
+          <div class="editor-tool-buttons">
+            <button type="button" class="btn" data-tool-run="parse_filename">Теги из имени файла</button>
+            <button type="button" class="btn" data-tool-run="text_ops">Исправить текст</button>
+            <button type="button" class="btn" data-tool-run="autonumber">Пронумеровать альбомы</button>
+            <button type="button" class="btn" data-tool-run="rename">Переименовать файлы</button>
+            <button type="button" class="btn" data-tool-run="clean_tags">Очистить теги</button>
+            <button type="button" class="btn" data-tool-run="clean_names">Очистить имена файлов</button>
+            <button type="button" class="btn" data-tool-run="embed_artwork">Встроить обложки</button>
+            <button type="button" class="btn" data-tool-run="albumartist_from_artist">Заполнить исполнителя альбома</button>
+            <button type="button" class="btn" data-tool-run="title_from_filename">Название из файла</button>
+            <button type="button" class="btn" data-tool-run="convert">Конвертировать</button>
+            <button type="button" class="btn" data-tool-run="cue_split">Разрезать по CUE</button>
+          </div>
+          <p class="editor-tool-status" data-tool-status aria-live="polite"></p>
+        </div>
+      </details>`;
     main.append(view);
+    wireTagEditor(view);
   }
+}
+
+function wireTagEditor(view) {
+  const search = view.querySelector("[data-editor-search]"), select = view.querySelector("[data-editor-track]");
+  const batch = view.querySelector("[data-editor-batch]");
+  const form = view.querySelector("[data-editor-form]"), fieldsBox = view.querySelector("[data-editor-fields]"), status = view.querySelector("[data-editor-status]");
+  const albumForm = view.querySelector("[data-editor-album-form]"), albumFields = view.querySelector("[data-editor-album-fields]");
+  const albumStatus = view.querySelector("[data-editor-album-status]"), albumTracksBox = view.querySelector("[data-editor-album-tracks]");
+  const labels = {title:"Название",artist:"Исполнитель",album:"Альбом",albumartist:"Исполнитель альбома",genre:"Жанр",date:"Год / дата",track:"Номер трека",tracktotal:"Всего треков",disc:"Номер диска",disctotal:"Всего дисков",composer:"Композитор",publisher:"Издатель / лейбл",copyright:"Copyright",bpm:"BPM",comment:"Комментарий",lyrics:"Текст песни",grouping:"Группировка",lyricist:"Автор текста",isrc:"ISRC",rating:"Рейтинг 0–5",rg_track_gain:"ReplayGain трека",rg_track_peak:"ReplayGain пик трека",rg_album_gain:"ReplayGain альбома",rg_album_peak:"ReplayGain пик альбома",mb_trackid:"MusicBrainz Track ID",mb_albumid:"MusicBrainz Album ID",mb_artistid:"MusicBrainz Artist ID",lrc:"Синхронный текст LRC"};
+  const albumLabels = {album:"Альбом",albumartist:"Исполнитель альбома",genre:"Жанр",date:"Год / дата",tracktotal:"Всего треков",disc:"Номер диска",disctotal:"Всего дисков",composer:"Композитор",publisher:"Издатель / лейбл",copyright:"Copyright",grouping:"Группировка",rg_album_gain:"ReplayGain альбома",rg_album_peak:"ReplayGain пик альбома",mb_albumid:"MusicBrainz Album ID"};
+  let catalog = [];
+  let originalLrc = "";
+  let editorMode = "track";
+  let albumGroups = [];
+  let activeAlbum = null;
+  let activeTrackID = 0;
+  const waitJob = async (id) => {
+    for (let i = 0; i < 180; i++) {
+      const job = await api(`/api/editor/jobs/${id}`);
+      if (job.status === "done") return job.result;
+      if (job.status === "error" || job.status === "failed") throw new Error(job.error || "Не удалось выполнить задачу редактора");
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    throw new Error("Истекло время ожидания обработки файла");
+  };
+  const buildAlbumGroups = () => {
+    const groups = new Map();
+    for (const track of catalog) {
+      const album = String(track.album || "").trim();
+      if (!album) continue;
+      const artist = String(track.album_artist || track.artist || "Неизвестный исполнитель").trim();
+      const key = JSON.stringify([artist.toLocaleLowerCase(), album.toLocaleLowerCase()]);
+      if (!groups.has(key)) groups.set(key, { key, artist, album, tracks: [] });
+      groups.get(key).tracks.push(track);
+    }
+    albumGroups = [...groups.values()].sort((a, b) => `${a.artist} ${a.album}`.localeCompare(`${b.artist} ${b.album}`, "ru"));
+  };
+  const refreshOptions = () => {
+    const q = search.value.trim().toLocaleLowerCase();
+    const current = select.value;
+    select.replaceChildren(new Option(editorMode === "album" ? "Выбери альбом" : "Выбери трек", ""));
+    if (editorMode === "album") {
+      for (const group of albumGroups.filter((item) => `${item.artist} ${item.album} ${item.tracks.map((track) => track.title).join(" ")}`.toLocaleLowerCase().includes(q))) {
+        select.add(new Option(`${group.artist} — ${group.album} · ${group.tracks.length} тр.`, group.key));
+      }
+      if (albumGroups.some((group) => group.key === current)) select.value = current;
+    } else {
+      for (const track of catalog.filter((t) => `${t.artist} ${t.title} ${t.album}`.toLocaleLowerCase().includes(q))) {
+        select.add(new Option(`${track.artist} — ${track.title}${track.album ? ` · ${track.album}` : ""}`, track.id));
+      }
+      if (catalog.some((t) => String(t.id) === current)) select.value = current;
+    }
+    const selected = new Set([...batch.selectedOptions].map((o) => o.value)); batch.replaceChildren();
+    for (const track of catalog.filter((t) => `${t.artist} ${t.title} ${t.album}`.toLocaleLowerCase().includes(q))) {
+      const option = new Option(`${track.artist} — ${track.title}${track.album ? ` · ${track.album}` : ""}`, track.id); option.selected = selected.has(String(track.id)); batch.add(option);
+    }
+  };
+  api("/api/library").then((rows) => { catalog = rows || []; buildAlbumGroups(); refreshOptions(); }).catch((error) => { status.textContent = error.message; });
+  search.addEventListener("input", refreshOptions);
+  const setEditorMode = (mode) => {
+    editorMode = mode;
+    view.querySelectorAll("[data-editor-mode]").forEach((button) => {
+      const active = button.dataset.editorMode === mode;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+    });
+    view.querySelector("[data-editor-choice-label]").textContent = mode === "album" ? "Альбом" : "Трек";
+    select.value = "";
+    form.hidden = true;
+    albumForm.hidden = true;
+    refreshOptions();
+  };
+  view.querySelectorAll("[data-editor-mode]").forEach((button) => button.onclick = () => setEditorMode(button.dataset.editorMode));
+  const loadTrack = async (trackID = select.value, fromAlbum = false) => {
+    if (!trackID) return;
+    activeTrackID = Number(trackID);
+    view.querySelector("[data-editor-back-album]").hidden = !fromAlbum;
+    form.hidden = true;
+    status.textContent = "Читаю теги файла…";
+    try {
+      const queued = await api(`/api/tracks/${activeTrackID}/tags`);
+      const result = await waitJob(queued.job_id);
+      fieldsBox.replaceChildren();
+      for (const [key, label] of Object.entries(labels)) {
+        const wrap = document.createElement("label"); wrap.className = "tag-editor-field"; wrap.textContent = label;
+        const input = ["comment", "lyrics", "lrc"].includes(key) ? document.createElement("textarea") : document.createElement("input");
+        input.name = key; input.value = result.tags?.[key] || ""; if (input.tagName === "TEXTAREA") input.rows = key === "lrc" || key === "lyrics" ? 7 : 3;
+        wrap.append(input); fieldsBox.append(wrap);
+      }
+      originalLrc = result.tags?.lrc || "";
+      const cover = view.querySelector("[data-editor-cover]"); cover.src = result.tags?.cover_base64 ? `data:${result.tags.cover_mime || "image/jpeg"};base64,${result.tags.cover_base64}` : ""; cover.hidden = !result.tags?.cover_base64; view.querySelector("[data-editor-cover-remove]").checked = false; view.querySelector("[data-editor-cover-file]").value = ""; form.hidden = false; status.textContent = result.path ? `Файл: ${result.path}` : "Теги загружены";
+    } catch (error) { status.textContent = error.message; toast(error.message); }
+  };
+  const openAlbum = () => {
+    activeAlbum = albumGroups.find((group) => group.key === select.value) || null;
+    if (!activeAlbum) return;
+    form.hidden = true;
+    view.querySelector("[data-editor-album-title]").textContent = activeAlbum.album;
+    view.querySelector("[data-editor-album-meta]").textContent = `${activeAlbum.artist} · ${activeAlbum.tracks.length} ${ruPlural(activeAlbum.tracks.length, "трек", "трека", "треков")}`;
+    albumStatus.textContent = "Выбери поля для массового изменения";
+    albumTracksBox.replaceChildren();
+    activeAlbum.tracks.forEach((track, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "editor-album-track";
+      button.innerHTML = `<span>${index + 1}</span><strong>${escapeHtml(track.title || `Трек ${index + 1}`)}</strong><small>${escapeHtml(track.artist || "")}</small>`;
+      button.onclick = () => {
+        setEditorMode("track");
+        select.value = String(track.id);
+        loadTrack(track.id, true);
+      };
+      albumTracksBox.append(button);
+    });
+    albumFields.replaceChildren();
+    const defaults = {album: activeAlbum.album, albumartist: activeAlbum.artist, tracktotal: String(activeAlbum.tracks.length)};
+    for (const [key, label] of Object.entries(albumLabels)) {
+      const wrap = document.createElement("label");
+      wrap.className = "editor-album-field";
+      const apply = document.createElement("input");
+      apply.type = "checkbox";
+      apply.checked = key === "album" || key === "albumartist";
+      apply.dataset.albumApply = key;
+      const name = document.createElement("span");
+      name.textContent = label;
+      const input = document.createElement("input");
+      input.name = key;
+      input.value = defaults[key] || "";
+      input.disabled = !apply.checked;
+      apply.onchange = () => { input.disabled = !apply.checked; };
+      wrap.append(apply, name, input);
+      albumFields.append(wrap);
+    }
+    const selectedIDs = new Set(activeAlbum.tracks.map((track) => String(track.id)));
+    [...batch.options].forEach((option) => { option.selected = selectedIDs.has(option.value); });
+    view.querySelector("[data-editor-album-cover]").value = "";
+    view.querySelector("[data-album-cover-apply]").checked = false;
+    view.querySelector("[data-editor-album-cover-remove]").checked = false;
+    albumForm.hidden = false;
+  };
+  const load = () => editorMode === "album" ? openAlbum() : loadTrack();
+  view.querySelector("[data-editor-load]").onclick = load;
+  select.addEventListener("change", load);
+  view.querySelector("[data-editor-back-album]").onclick = () => {
+    if (!activeAlbum) return;
+    setEditorMode("album");
+    select.value = activeAlbum.key;
+    openAlbum();
+  };
+  view.querySelector("[data-album-cover-apply]").onchange = (event) => {
+    if (event.target.checked) view.querySelector("[data-editor-album-cover-remove]").checked = false;
+  };
+  view.querySelector("[data-editor-album-cover-remove]").onchange = (event) => {
+    if (event.target.checked) view.querySelector("[data-album-cover-apply]").checked = false;
+  };
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); if (!activeTrackID) return;
+    const lrcField = fieldsBox.querySelector("[name=lrc]");
+    if ((view.querySelector("[data-editor-cover-remove]").checked || (originalLrc && lrcField && !lrcField.value.trim())) && !confirm("Удалить вшитую обложку или файл LRC? Продолжить?")) return;
+    const tags = Object.fromEntries([...fieldsBox.querySelectorAll("[name]")].map((el) => [el.name, el.value]));
+    const coverFile = view.querySelector("[data-editor-cover-file]").files?.[0];
+    if (coverFile) { tags.cover_base64 = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(",")[1]); reader.onerror = reject; reader.readAsDataURL(coverFile); }); tags.cover_mime = coverFile.type || "image/jpeg"; }
+    if (view.querySelector("[data-editor-cover-remove]").checked) tags.cover_remove = "true";
+    const save = form.querySelector('[type="submit"]'); save.disabled = true; status.textContent = "Сохраняю файл…";
+    try {
+      const queued = await api(`/api/tracks/${activeTrackID}/tags`, { method: "PUT", body: JSON.stringify(tags) });
+      await waitJob(queued.job_id); status.textContent = "Теги сохранены";
+      library = []; await loadLibrary(); toast("Теги сохранены");
+    } catch (error) { status.textContent = error.message; toast(error.message); }
+    finally { save.disabled = false; }
+  });
+  albumForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!activeAlbum?.tracks.length) return;
+    const tags = {};
+    albumFields.querySelectorAll("[data-album-apply]:checked").forEach((checkbox) => {
+      tags[checkbox.dataset.albumApply] = albumFields.querySelector(`[name="${checkbox.dataset.albumApply}"]`).value;
+    });
+    const coverApply = view.querySelector("[data-album-cover-apply]").checked;
+    const coverRemove = view.querySelector("[data-editor-album-cover-remove]").checked;
+    const coverFile = view.querySelector("[data-editor-album-cover]").files?.[0];
+    if (coverApply && !coverFile) return toast("Выбери изображение для обложки");
+    if (coverApply && coverFile) {
+      tags.cover_base64 = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(",")[1]); reader.onerror = reject; reader.readAsDataURL(coverFile); });
+      tags.cover_mime = coverFile.type || "image/jpeg";
+    }
+    if (coverRemove) tags.cover_remove = "true";
+    if (!Object.keys(tags).length) return toast("Отметь хотя бы одно поле");
+    const count = activeAlbum.tracks.length;
+    if (!confirm(`Записать выбранные поля во все ${count} ${ruPlural(count, "трек", "трека", "треков")} альбома?`)) return;
+    const save = albumForm.querySelector('[type="submit"]');
+    save.disabled = true;
+    albumStatus.textContent = `Сохраняю 0 из ${count}…`;
+    try {
+      const queued = await api("/api/editor/tools", { method: "POST", body: JSON.stringify({ operation: "write_tags", track_ids: activeAlbum.tracks.map((track) => track.id), options: { tags } }) });
+      const result = await waitJob(queued.job_id);
+      albumStatus.textContent = `Готово: изменено ${result.changed ?? count}, ошибок ${result.failed ?? 0}`;
+      library = [];
+      await loadLibrary();
+      window.dispatchEvent(new Event("musik-library-changed"));
+      toast("Теги альбома сохранены");
+    } catch (error) { albumStatus.textContent = error.message; toast(error.message); }
+    finally { save.disabled = false; }
+  });
+  const toolStatus = view.querySelector("[data-tool-status]");
+  view.querySelectorAll("[data-tool-run]").forEach((button) => button.onclick = async () => {
+    const operation = button.dataset.toolRun;
+    let ids = [...batch.selectedOptions].map((o) => Number(o.value)).filter(Boolean);
+    if (!view.querySelector("[data-tool-all]").checked && !ids.length && select.value) ids = [Number(select.value)];
+    if (!view.querySelector("[data-tool-all]").checked && !ids.length && !["clean_names", "embed_artwork"].includes(operation)) return toast("Выбери один или несколько треков");
+    if (["rename", "clean_names"].includes(operation) && !confirm("Операция изменит имена файлов в библиотеке. Продолжить?")) return;
+    if (operation === "convert" && view.querySelector("[data-tool-delete-source]").checked && !confirm("После успешной конвертации оригинальные файлы будут удалены. Продолжить?")) return;
+    const options = { all_library: view.querySelector("[data-tool-all]").checked };
+    if (operation === "parse_filename") options.pattern = view.querySelector("[data-tool-parse]").value;
+    if (operation === "rename") options.pattern = view.querySelector("[data-tool-rename]").value;
+    if (operation === "text_ops") options.options = { action: view.querySelector("[data-tool-text]").value, fields: ["title", "artist", "album", "genre", "composer"] };
+    if (operation === "convert") { options.preset = view.querySelector("[data-tool-convert]").value; options.converted_folder = view.querySelector("[data-tool-converted]").checked; options.delete_source = view.querySelector("[data-tool-delete-source]").checked; }
+    if (operation === "embed_artwork") options.force = view.querySelector("[data-tool-force-cover]").checked;
+    if (operation === "cue_split") {
+      const file = view.querySelector("[data-tool-cue]").files?.[0]; if (!file) return toast("Выбери CUE-файл");
+      options.cue_text = await file.text(); options.cue_name = file.name; options.preset = view.querySelector("[data-tool-convert]").value;
+    }
+    button.disabled = true; toolStatus.textContent = "Выполняется…";
+    try {
+      const queued = await api("/api/editor/tools", { method: "POST", body: JSON.stringify({ operation, track_ids: ids, options }) });
+      const result = await waitJob(queued.job_id); toolStatus.textContent = `Готово: изменено ${result.changed ?? ""}, ошибок ${result.failed ?? 0}`;
+      library = []; await loadLibrary(); window.dispatchEvent(new Event("musik-library-changed"));
+      toast("Инструмент завершён");
+    } catch (error) { toolStatus.textContent = error.message; toast(error.message); }
+    finally { button.disabled = false; }
+  });
+}
+
+function wireTrashNavigation() {
+  const nav = document.querySelector(".top .tabs");
+  const main = document.querySelector(".shell main");
+  if (!nav || !main || nav.querySelector('[data-view="trash"]')) return;
+  const button = document.createElement("button");
+  button.type = "button"; button.className = "tab trash-nav-hidden"; button.dataset.view = "trash"; button.dataset.nav = "trash"; button.innerHTML = '<span class="sidebar-nav-label">Корзина</span>';
+  const trashIcon = '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>';
+  const nord = document.documentElement.dataset.ui === "blakaut";
+  const aurora = document.documentElement.dataset.edition === "aurora" || document.documentElement.dataset.edition === "blakaut";
+  if (nord || aurora) button.insertAdjacentHTML("afterbegin", `<svg class="sidebar-nav-icon nav-ico aurora-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${trashIcon}</svg>`);
+  const anchor = nav.querySelector('[data-view="editor"]') || nav.lastElementChild;
+  anchor?.after(button);
+  const view = document.createElement("section"); view.id = "view-trash"; view.className = "view trash-view-hidden";
+  view.innerHTML = '<h1 class="page-title">Корзина</h1><p class="sub">Удалённые треки хранятся 14 дней</p><div class="trash-tools"><label class="trash-search-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" placeholder="Поиск по трекам, альбомам и артистам" data-trash-search></label><button class="btn" data-restore-all>Восстановить всё</button></div><div data-trash-list></div>';
+  main.append(view);
+  const list = view.querySelector("[data-trash-list]"), search = view.querySelector("[data-trash-search]");
+  const restoreAll = view.querySelector("[data-restore-all]");
+  const render = async () => {
+    try {
+      const data = await api(`/api/trash?q=${encodeURIComponent(search.value)}`);
+      const hasItems = Number(data.count) > 0;
+      restoreAll.hidden = !hasItems;
+      if (hasItems) {
+        const wasHidden = button.classList.contains("trash-nav-hidden");
+        button.classList.remove("trash-nav-hidden", "trash-nav-exit"); view.classList.remove("trash-view-hidden");
+        if (wasHidden) { button.classList.add("trash-nav-enter"); setTimeout(() => button.classList.remove("trash-nav-enter"), 260); }
+      } else {
+        view.classList.add("trash-view-hidden");
+        if (!button.classList.contains("trash-nav-hidden") && !button.classList.contains("trash-nav-exit")) {
+          button.classList.add("trash-nav-exit");
+          setTimeout(() => { button.classList.remove("trash-nav-exit"); button.classList.add("trash-nav-hidden"); }, 240);
+        }
+      }
+      list.replaceChildren();
+      for (const track of data.tracks || []) {
+        const row = document.createElement("div"); row.className = "track-row trash-row";
+        row.innerHTML = `<button class="linkish trash-play">${escapeHtml(track.artist)} — ${escapeHtml(track.title)} <small>${escapeHtml(track.album)}</small></button><button class="btn" data-restore>Восстановить</button><button class="btn danger" data-purge>Удалить навсегда</button>`;
+        row.querySelector(".trash-play").onclick = () => playFixed({ track_id: track.id, name: track.title }).catch((error) => toast(error.message));
+        row.querySelector("[data-restore]").onclick = async () => { await api(`/api/trash/${track.id}/restore`, { method: "POST", body: "{}" }); render(); loadLibrary().catch(() => {}); };
+        row.querySelector("[data-purge]").onclick = async () => { if (!confirm("Удалить трек безвозвратно?")) return; await api(`/api/trash/${track.id}`, { method: "DELETE" }); render(); };
+        list.append(row);
+      }
+    } catch (error) { list.textContent = error.message; }
+  };
+  search.addEventListener("input", render); button.onclick = () => { setView("trash", "trash"); render(); };
+  restoreAll.onclick = async () => { await api("/api/trash/restore-all", { method: "POST", body: "{}" }); search.value = ""; window.dispatchEvent(new Event("musik-trash-updated")); loadLibrary().catch(() => {}); toast("Все элементы восстановлены"); };
+  window.addEventListener("musik-trash-updated", render);
+  render();
 }
 
 function wireAuroraEnhancements() {
@@ -1310,6 +1712,7 @@ function wire() {
   wireUiChoice();
   wireSharedEqualizerNavigation();
   wireEditorNavigation();
+  wireTrashNavigation();
   wireAuroraEnhancements();
   wireSidebarCollapse();
   wireBlakautHomeShelves();
@@ -1365,6 +1768,19 @@ function wire() {
   $("lib-artist-playlist").onclick = () => {
     const ids = tracksOfArtist(libArtist).map((t) => t.id);
     if (ids.length) pickPlaylistForTracks(ids).catch((e) => toast(e.message || String(e)));
+  };
+  $("lib-artist-delete").onclick = () => {
+    if (!libArtist) return;
+    moveLibraryGroupToTrash({
+      type: "artist",
+      artist: libArtist,
+      trackIds: tracksOfArtist(libArtist).map((track) => track.id),
+      label: `артиста «${libArtist}»`,
+    }).then((moved) => {
+      if (!moved) return;
+      libArtist = null;
+      setLibTab("artists");
+    }).catch((error) => toast(error.message || String(error)));
   };
   $("lib-sort").onchange = () => {
     libSort = $("lib-sort").value;

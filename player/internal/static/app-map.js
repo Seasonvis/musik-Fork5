@@ -676,6 +676,13 @@ async function loadLibraryMap() {
   return libMap.loading;
 }
 
+window.addEventListener("musik-library-changed", () => {
+  libMap.data = null;
+  libMap.loadedAt = 0;
+  libMap.loading = null;
+  if ($("view-library")?.classList.contains("active") && libTab === "map") showLibraryMap().catch(console.error);
+});
+
 async function showLibraryMap() {
   wireLibraryMap();
   syncMapTasteControls();

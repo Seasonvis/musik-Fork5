@@ -6,6 +6,7 @@ import logging
 import urllib.error
 import urllib.request
 from pathlib import Path
+from dataclasses import asdict
 from typing import Any
 
 from musik.brain.generators import generate_daily
@@ -13,6 +14,8 @@ from musik.brain.mixes import generate_mix_pack
 from musik.brain.train_ranker import train_ranker
 from musik.config import get_settings
 from musik.db.schema import connect
+from musik.db.models import Track
+from musik.db.store import update_track_tags
 from musik.db.scoped_connection import profile_scope
 from musik.discover.albums import rebuild_discover_tips
 from musik.embed import embed_library
@@ -34,12 +37,14 @@ JOB_KINDS = frozenset(
         "mix_pack",
         "train_ranker",
         "deezer",
+        "tag_editor",
+        "toolbox",
     }
 )
 
 # After these jobs the Go player should reload its in-memory matrix / tips.
 _RELOAD_KINDS = frozenset(
-    {"embed", "full_rescan", "clusters", "daily", "album_tips", "mix_pack", "train_ranker", "deezer"}
+    {"embed", "full_rescan", "clusters", "daily", "album_tips", "mix_pack", "train_ranker", "deezer", "tag_editor", "toolbox"}
 )
 
 
@@ -217,6 +222,34 @@ def _run_deezer(payload: dict[str, Any], *, job_id: int | None = None) -> dict[s
     )
 
 
+def _run_tag_editor(payload: dict[str, Any]) -> dict[str, Any]:
+    from musik.tags.editor import _read, _write
+    track_id = int(payload["track_id"])
+    with connect() as conn:
+        track = conn.session.get(Track, track_id)
+        if track is None or not track.is_active:
+            raise ValueError("Трек не найден в библиотеке")
+        path = Path(track.path)
+    if payload.get("action") == "read":
+        return {"track_id": track_id, "path": path.name, "tags": _read(path)}
+    if payload.get("action") != "write":
+        raise ValueError("Неизвестное действие редактора тегов")
+    fields = _write(path, payload.get("tags") or {})
+    from musik.scanner.tags import read_tags
+    if not update_track_tags(str(path), asdict(read_tags(path))):
+        raise ValueError("Теги файла сохранены, но каталог не обновился")
+    return {"track_id": track_id, "tags": fields}
+
+
+def _run_toolbox(payload: dict[str, Any]) -> dict[str, Any]:
+    from musik.tags.toolbox import run_tool
+    operation = str(payload.get("operation", ""))
+    result = run_tool(operation, payload)
+    if operation in {"convert", "cue_split"}:
+        result["scan"] = _run_scan({"tags_only": True})
+    return result
+
+
 def _run_album_tips(payload: dict[str, Any]) -> dict[str, Any]:
     return rebuild_discover_tips(
         new_album_days=int(payload.get("new_album_days", 14)),
@@ -284,6 +317,10 @@ def _process_job(job: dict[str, Any]) -> dict[str, Any]:
         return _run_train_ranker(payload)
     if kind == "deezer":
         return _run_deezer(payload, job_id=job_id)
+    if kind == "tag_editor":
+        return _run_tag_editor(payload)
+    if kind == "toolbox":
+        return _run_toolbox(payload)
     raise ValueError(f"unknown job kind: {kind}")
 
 

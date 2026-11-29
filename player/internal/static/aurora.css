@@ -527,6 +527,7 @@ select option { color: var(--fg); background: #141a2f; }
   border-bottom-color: var(--line-soft);
   border-radius: 14px;
 }
+.trash-search-wrap { border-radius: 18px; background: rgba(255,255,255,.055); border-color: rgba(255,255,255,.12); backdrop-filter: blur(18px); }
 .track-cover {
   position: relative;
   display: grid;

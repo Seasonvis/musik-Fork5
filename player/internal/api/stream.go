@@ -18,6 +18,10 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad_id", "bad id")
 		return
 	}
+	if s.isTrashed(id) && r.URL.Query().Get("manual") != "1" {
+		writeErr(w, 404, "not_found", "track not found")
+		return
+	}
 	row, ok := s.Idx.RowOf(id)
 	path := ""
 	if ok {

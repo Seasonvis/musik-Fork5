@@ -779,6 +779,13 @@ def _plugin_jobs(conn: sqlite3.Connection) -> None:
     )
 
 
+def _track_trash(conn: sqlite3.Connection) -> None:
+    # Soft-deleted catalog rows stay available for explicit playback and restore
+    # for fourteen days; normal catalog queries exclude them.
+    _add_column(conn, "tracks", "deleted_at TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tracks_deleted_at ON tracks(deleted_at)")
+
+
 MIGRATIONS = (
     Migration(1, "baseline", _baseline),
     Migration(2, "future_data_foundation", _future_data_foundation),
@@ -795,6 +802,7 @@ MIGRATIONS = (
     Migration(13, "device_tokens_and_admin_guard", _device_tokens),
     Migration(14, "local_passwords", _local_passwords),
     Migration(15, "plugin_jobs", _plugin_jobs),
+    Migration(16, "track_trash", _track_trash),
 )
 LATEST_SCHEMA_VERSION = MIGRATIONS[-1].version
 

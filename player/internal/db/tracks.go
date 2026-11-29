@@ -3,7 +3,9 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
+	"time"
 )
 
 // parseSegments decodes the JSON array stored in tracks.artist_segments.
@@ -38,7 +40,7 @@ const albumArtistSQL = `COALESCE(NULLIF(trim(t.album_artist), ''), CASE WHEN t.i
 const readyTrackWhere = `
 FROM tracks t
 JOIN features f ON f.track_id = t.id
-WHERE t.is_active = 1 AND t.is_duplicate_of IS NULL
+WHERE t.is_active = 1 AND t.deleted_at IS NULL AND t.is_duplicate_of IS NULL
   AND f.status = 'ready' AND f.embedding IS NOT NULL`
 
 // LoadCatalogRows reads the profile-independent fields of every ready track,
@@ -179,6 +181,96 @@ type CatalogTrack struct {
 	LastPlayedAt string
 }
 
+type TrashTrack struct {
+	ID        int64  `json:"id"`
+	Title     string `json:"title"`
+	Artist    string `json:"artist"`
+	Album     string `json:"album"`
+	DeletedAt string `json:"deleted_at"`
+	Path      string `json:"-"`
+}
+
+func (s *Store) DeleteCatalogTracks(kind, artist, album string, id int64, trackIDs []int64) (int64, error) {
+	if kind != "track" && kind != "artist" && kind != "album" {
+		return 0, fmt.Errorf("invalid delete type")
+	}
+	if len(trackIDs) > 0 {
+		if len(trackIDs) > 100000 {
+			return 0, fmt.Errorf("too many track ids")
+		}
+		seen := make(map[int64]struct{}, len(trackIDs))
+		args := make([]any, 0, len(trackIDs))
+		for _, trackID := range trackIDs {
+			if trackID <= 0 {
+				return 0, fmt.Errorf("invalid track id")
+			}
+			if _, exists := seen[trackID]; exists {
+				continue
+			}
+			seen[trackID] = struct{}{}
+			args = append(args, trackID)
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
+		result, err := s.DB.Exec(`UPDATE tracks SET deleted_at = CURRENT_TIMESTAMP WHERE is_active = 1 AND deleted_at IS NULL AND id IN (`+placeholders+`)`, args...)
+		if err != nil {
+			return 0, err
+		}
+		return result.RowsAffected()
+	}
+	where, args := "id = ?", []any{id}
+	switch kind {
+	case "artist":
+		if strings.TrimSpace(artist) == "" {
+			return 0, fmt.Errorf("artist required")
+		}
+		where, args = "lower(trim(artist)) = lower(trim(?))", []any{artist}
+	case "album":
+		if strings.TrimSpace(artist) == "" || strings.TrimSpace(album) == "" {
+			return 0, fmt.Errorf("artist and album required")
+		}
+		where, args = `lower(trim(COALESCE(NULLIF(album_artist,''), CASE WHEN is_compilation = 1 THEN '`+VariousArtists+`' END, NULLIF(artist,''), ''))) = lower(trim(?)) AND lower(trim(album)) = lower(trim(?))`, []any{artist, album}
+	case "track":
+		if id <= 0 {
+			return 0, fmt.Errorf("track id required")
+		}
+	}
+	result, err := s.DB.Exec(`UPDATE tracks SET deleted_at = CURRENT_TIMESTAMP WHERE is_active = 1 AND deleted_at IS NULL AND `+where, args...)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+func (s *Store) TrashTracks() ([]TrashTrack, error) {
+	return QueryAll(s.DB, func(rows *sql.Rows, t *TrashTrack) error {
+		return rows.Scan(&t.ID, &t.Title, &t.Artist, &t.Album, &t.DeletedAt, &t.Path)
+	},
+		`SELECT id, COALESCE(title,''), COALESCE(artist,''), COALESCE(album,''), deleted_at, path FROM tracks WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC`)
+}
+
+func (s *Store) RestoreTrack(id int64) error {
+	_, err := s.DB.Exec(`UPDATE tracks SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL`, id)
+	return err
+}
+
+func (s *Store) RestoreAllTracks() error {
+	_, err := s.DB.Exec(`UPDATE tracks SET deleted_at = NULL WHERE deleted_at IS NOT NULL`)
+	return err
+}
+
+func (s *Store) PurgeExpiredTrash() ([]TrashTrack, error) {
+	rows, err := QueryAll(s.DB, func(rows *sql.Rows, t *TrashTrack) error { return rows.Scan(&t.ID, &t.Path) }, `SELECT id, path FROM tracks WHERE deleted_at < ?`, time.Now().Add(-14*24*time.Hour).UTC().Format(time.RFC3339))
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range rows {
+		if _, err = s.DB.Exec(`UPDATE tracks SET is_active = 0, deleted_at = NULL, path = '__purged__/' || id WHERE id = ? AND deleted_at < ?`, t.ID, time.Now().Add(-14*24*time.Hour).UTC().Format(time.RFC3339)); err != nil {
+			return nil, err
+		}
+	}
+	return rows, nil
+}
+
 func (s *Store) ListCatalogTracks() ([]CatalogTrack, error) {
 	return s.ListCatalogTracksLimit(0)
 }
@@ -192,7 +284,7 @@ SELECT t.id, t.path, COALESCE(t.title,''), COALESCE(t.artist,''), COALESCE(t.art
 FROM tracks t
 LEFT JOIN features f ON f.track_id = t.id
 LEFT JOIN track_stats ts ON ts.track_id = t.id AND ts.profile_id = ?
-WHERE t.is_active = 1 AND t.is_duplicate_of IS NULL
+WHERE t.is_active = 1 AND t.deleted_at IS NULL AND t.is_duplicate_of IS NULL
 ORDER BY t.id`
 	args := []any{s.ProfileID}
 	if limit > 0 {

@@ -44,6 +44,16 @@ func (s *Server) trackJSON(id int64) any {
 		}
 		return out
 	}
+	var title, artist, album string
+	var duration float64
+	var artwork string
+	if err := s.Store.DB.QueryRow(`SELECT title, artist, album, duration, artwork_path FROM tracks WHERE id = ? AND deleted_at IS NOT NULL`, id).Scan(&title, &artist, &album, &duration, &artwork); err == nil {
+		out := map[string]any{"id": id, "artist": artist, "title": title, "album": album, "duration": duration, "ready": true, "deleted": true, "stream": "/api/stream/" + strconv.FormatInt(id, 10) + "?manual=1"}
+		if artwork != "" {
+			out["artwork"] = "/api/artwork/" + strconv.FormatInt(id, 10)
+		}
+		return out
+	}
 	return nil
 }
 

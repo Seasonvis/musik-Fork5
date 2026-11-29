@@ -628,6 +628,78 @@ paths:
       responses:
         '200':
           description: Track array
+  /api/library/delete:
+    post:
+      summary: Move tracks, an album, or an artist to the 14-day trash
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - type
+              properties:
+                type:
+                  type: string
+                  enum: [track, album, artist]
+                id:
+                  type: integer
+                artist:
+                  type: string
+                album:
+                  type: string
+                track_ids:
+                  type: array
+                  items:
+                    type: integer
+      responses:
+        '200':
+          description: '{ok, deleted}'
+        '404':
+          description: No active tracks matched
+  /api/trash:
+    get:
+      summary: List tracks in the 14-day trash
+      responses:
+        '200':
+          description: '{tracks, count}'
+  /api/trash/restore-all:
+    post:
+      summary: Restore every track from trash
+      responses:
+        '200':
+          description: OK
+  /api/trash/delete:
+    post:
+      summary: Permanently delete selected trashed tracks
+      responses:
+        '200':
+          description: OK
+  /api/trash/{id}/restore:
+    post:
+      summary: Restore one track from trash
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+  /api/trash/{id}:
+    delete:
+      summary: Permanently delete one trashed track
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
   /api/library/map:
     get:
       summary: 2D library map (UMAP over CLAP) with mood labels
@@ -682,6 +754,29 @@ paths:
           description: Track
         '404':
           description: Not found
+  /api/tracks/{id}/tags:
+    get:
+      summary: Read editable audio tags
+      responses:
+        '200':
+          description: Track tags
+    put:
+      summary: Update audio tags
+      responses:
+        '200':
+          description: Updated track tags
+  /api/editor/jobs/{id}:
+    get:
+      summary: Read an editor job
+      responses:
+        '200':
+          description: Editor job
+  /api/editor/tools:
+    post:
+      summary: Start an editor tool job
+      responses:
+        '200':
+          description: Editor job queued
   /api/stream/{id}:
     get:
       summary: Audio stream (Range)

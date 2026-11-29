@@ -95,10 +95,20 @@ var apiRoutes = []routeDescriptor{
 	{"GET", "/api/profile", scopeProfile, (*Server).handleProfile},
 	{"PUT", "/api/profile/explore", scopeProfile, (*Server).handleExploreBounds},
 	{"GET", "/api/library", scopeProfile, (*Server).handleLibrary},
+	{"GET", "/api/trash", scopeProfile, (*Server).handleTrash},
+	{"POST", "/api/trash/restore-all", scopeProfile, (*Server).handleTrashRestoreAll},
+	{"POST", "/api/trash/delete", scopeProfile, (*Server).handleTrashDelete},
+	{"POST", "/api/trash/{id}/restore", scopeProfile, (*Server).handleTrashRestore},
+	{"DELETE", "/api/trash/{id}", scopeProfile, (*Server).handleTrashPurge},
+	{"POST", "/api/library/delete", scopeAdmin, (*Server).handleLibraryDelete},
 	{"GET", "/api/library/map", scopeProfile, (*Server).handleLibraryMap},
 	{"GET", "/api/artists", scopeProfile, (*Server).handleArtists},
 	{"GET", "/api/albums", scopeProfile, (*Server).handleAlbums},
 	{"GET", "/api/tracks/{id}", scopeProfile, (*Server).handleTrack},
+	{"GET", "/api/tracks/{id}/tags", scopeProfile, (*Server).handleTrackTagsGet},
+	{"PUT", "/api/tracks/{id}/tags", scopeProfile, (*Server).handleTrackTagsPut},
+	{"GET", "/api/editor/jobs/{id}", scopeProfile, (*Server).handleEditorJob},
+	{"POST", "/api/editor/tools", scopeProfile, (*Server).handleToolbox},
 	{"GET", "/api/stream/{id}", scopeProfile, (*Server).handleStream},
 	{"GET", "/api/artwork/{id}", scopeProfile, (*Server).handleArtwork},
 	{"GET", "/api/similar/{id}", scopeProfile, (*Server).handleSimilar},
@@ -266,6 +276,7 @@ func New(cfg config.Config, store *db.Store, idx *index.Index, tp *taste.Profile
 		latency:      newLatencyRecorder(),
 		backgroundIO: make(chan func(), 256),
 	}
+	go s.trashJanitor()
 	// Multi-user keeps one server for routes, auth, and media. Taste indexes
 	// and engines belong to profiles and are opened on demand.
 	if cfg.MultiUser {
@@ -285,6 +296,14 @@ func New(cfg config.Config, store *db.Store, idx *index.Index, tp *taste.Profile
 	s.wire(s.Play)
 	go s.runBackgroundIO()
 	return s
+}
+
+func (s *Server) trashJanitor() {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for range ticker.C {
+		s.purgeExpiredTrash()
+	}
 }
 
 func (s *Server) bindPluginRescan() {

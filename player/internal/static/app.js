@@ -126,6 +126,7 @@ function renderAccount(me) {
   $("password-form").hidden = !account?.local_account;
   document.querySelector('[data-view="upload"]').hidden = multiUser && !admin;
   if ($("btn-deezer")) $("btn-deezer").hidden = multiUser && !admin;
+  if ($("lib-artist-delete")) $("lib-artist-delete").hidden = multiUser && !admin;
   if (admin && !offlineMode) refreshAdminLists().catch((error) => toast(error.message));
   if (!account) return;
   refreshDeviceTokenProfiles();

@@ -76,12 +76,68 @@ function makeHeart(on, onClick) {
   return h;
 }
 
+function canManageLibraryFiles() {
+  return !multiUser || !!account?.user?.roles?.includes("admin");
+}
+
+async function moveLibraryGroupToTrash({ type, artist = "", album = "", trackIds = [], label }) {
+  if (!canManageLibraryFiles()) return false;
+  const ids = [...new Set(trackIds.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
+  if (!ids.length) {
+    toast("В этой группе нет треков");
+    return false;
+  }
+  const tracksLabel = `${ids.length} ${ruPlural(ids.length, "трек", "трека", "треков")}`;
+  if (!confirm(`Переместить ${label} и ${tracksLabel} в корзину на 14 дней?`)) return false;
+  const result = await api("/api/library/delete", {
+    method: "POST",
+    body: JSON.stringify({ type, artist, album, track_ids: ids }),
+  });
+  window.dispatchEvent(new Event("musik-trash-updated"));
+  window.dispatchEvent(new Event("musik-library-changed"));
+  library = [];
+  await loadLibrary();
+  toast(`Перемещено в корзину: ${result.deleted || ids.length}`);
+  return true;
+}
+
+function makeLibraryDeleteButton(options) {
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "tiny trash-action";
+  remove.textContent = "В корзину";
+  remove.onclick = async (event) => {
+    event.stopPropagation();
+    remove.disabled = true;
+    try {
+      await moveLibraryGroupToTrash(options);
+    } catch (error) {
+      toast(error.message || String(error));
+    } finally {
+      remove.disabled = false;
+    }
+  };
+  return remove;
+}
+
 function renderEntityShelf(el, items, kind) {
   if (!el) return;
   el.innerHTML = "";
   items.forEach((item) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
+    const grouped = kind === "artist" || kind === "album";
+    const btn = document.createElement(grouped ? "div" : "button");
+    if (grouped) {
+      btn.setAttribute("role", "button");
+      btn.tabIndex = 0;
+      btn.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          btn.click();
+        }
+      });
+    } else {
+      btn.type = "button";
+    }
     if (kind === "artist") {
       const on = favoriteArtists.has(item.artist);
       btn.className = "mix-card entity-card artist-card";
@@ -97,6 +153,12 @@ function renderEntityShelf(el, items, kind) {
           )
         )
       );
+      if (canManageLibraryFiles()) btn.appendChild(makeLibraryDeleteButton({
+        type: "artist",
+        artist: item.artist,
+        trackIds: tracksOfArtist(item.artist).map((track) => track.id),
+        label: `артиста «${item.artist}»`,
+      }));
       btn.onclick = () => openArtist(item.artist);
     } else if (kind === "album") {
       const on = favoriteAlbums.has(albumKey(item.artist, item.album));
@@ -115,6 +177,13 @@ function renderEntityShelf(el, items, kind) {
           ).then(() => renderEntityShelf(el, items, kind))
         )
       );
+      if (canManageLibraryFiles()) btn.appendChild(makeLibraryDeleteButton({
+        type: "album",
+        artist: item.artist,
+        album: item.album,
+        trackIds: tracksOfAlbum(item.artist, item.album).map((track) => track.id),
+        label: `альбом «${item.album}»`,
+      }));
       btn.onclick = () =>
         playFixed({ artist: item.artist, album: item.album }).catch((e) =>
           toast(e.message || String(e))
@@ -549,6 +618,7 @@ function renderLib(q) {
             <span class="tile-actions">
               <span class="tiny tile-pl" data-act="radio">радио</span>
               <span class="tiny tile-pl" data-act="playlist">в плейлист</span>
+              ${canManageLibraryFiles() ? '<span class="tiny tile-delete" data-act="delete">в корзину</span>' : ""}
             </span>
           </div>`;
         btn.onclick = (e) => {
@@ -562,6 +632,16 @@ function renderLib(q) {
             pickPlaylistForTracks(tracksOfArtist(a.artist).map((t) => t.id)).catch((err) =>
               toast(err.message || String(err))
             );
+            return;
+          }
+          if (e.target.closest("[data-act=delete]")) {
+            e.preventDefault();
+            moveLibraryGroupToTrash({
+              type: "artist",
+              artist: a.artist,
+              trackIds: tracksOfArtist(a.artist).map((track) => track.id),
+              label: `артиста «${a.artist}»`,
+            }).catch((err) => toast(err.message || String(err)));
             return;
           }
           // Opening an artist only shows the tracks; playback is an explicit button.
@@ -595,6 +675,7 @@ function renderLib(q) {
           <span class="tile-actions">
             <span class="tiny tile-pl" data-act="radio">радио</span>
             <span class="tiny tile-pl" data-act="playlist">в плейлист</span>
+            ${canManageLibraryFiles() ? '<span class="tiny tile-delete" data-act="delete">в корзину</span>' : ""}
           </span>
         </div>`;
       btn.onclick = (e) => {
@@ -610,6 +691,17 @@ function renderLib(q) {
           pickPlaylistForTracks(tracksOfAlbum(al.artist, al.album).map((t) => t.id)).catch((err) =>
             toast(err.message || String(err))
           );
+          return;
+        }
+        if (e.target.closest("[data-act=delete]")) {
+          e.preventDefault();
+          moveLibraryGroupToTrash({
+            type: "album",
+            artist: al.artist,
+            album: al.album,
+            trackIds: tracksOfAlbum(al.artist, al.album).map((track) => track.id),
+            label: `альбом «${al.album}»`,
+          }).catch((err) => toast(err.message || String(err)));
           return;
         }
         playFixed({ artist: al.artist, album: al.album }).catch((err) => toast(err.message || String(err)));
@@ -700,6 +792,7 @@ function renderTrackRows(ul, tracks, { listName = "" } = {}) {
         <button type="button" class="tiny" data-act="later">Потом</button>
         <button type="button" class="tiny" data-act="playlist">Плейлист</button>
         <button type="button" class="tiny" data-act="radio">Радио</button>
+        ${canManageLibraryFiles() ? '<button type="button" class="tiny" data-act="delete">Удалить</button>' : ""}
       </span>`;
     li.querySelector(".linkish").onclick = () =>
       playRow(t).catch((e) => toast(e.message || String(e)));
@@ -708,7 +801,8 @@ function renderTrackRows(ul, tracks, { listName = "" } = {}) {
         e.stopPropagation();
         const act = btn.dataset.act;
         try {
-          if (act === "track") await playFixed({ track_id: t.id, name: t.title });
+          if (act === "delete") { if (!confirm(`Переместить «${t.title}» в корзину?`)) return; await api("/api/library/delete", { method: "POST", body: JSON.stringify({ type: "track", id: t.id }) }); window.dispatchEvent(new Event("musik-trash-updated")); window.dispatchEvent(new Event("musik-library-changed")); library = []; await loadLibrary(); renderLib($("lib-filter").value || ""); toast("Трек перемещён в корзину"); }
+          else if (act === "track") await playFixed({ track_id: t.id, name: t.title });
           else if (act === "fav") {
             await toggleFavorite({ type: "track", track_id: t.id }, { withLike: false });
             renderLib($("lib-filter").value || "");
